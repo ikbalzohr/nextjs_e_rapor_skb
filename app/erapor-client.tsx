@@ -1,0 +1,1092 @@
+﻿"use client";
+
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import type { StaffRecord } from "./components/staff-master-table";
+import MasterEditorModal from "./components/master-editor-modal";
+import { AppLoadError, AppLoadingState } from "./components/ui/app-state";
+import { ConfirmDialog, UnsavedChangesDialog } from "./components/ui/dialog";
+import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
+import EraporShell, { type AppToast } from "./erapor/erapor-shell";
+import { PACKAGE_C_CHOICE_CATALOG, curriculumForStudent } from "./erapor/report-utils";
+import { SCORE_MASTERY_THRESHOLD, defaultSettings, tpLabels } from "./erapor/static-data";
+import AttendanceView from "./erapor/views/attendance-view";
+import CurriculumView from "./erapor/views/curriculum-view";
+import DashboardView from "./erapor/views/dashboard-view";
+import GradesView from "./erapor/views/grades-view";
+import HomeroomView from "./erapor/views/homeroom-view";
+import MasterView from "./erapor/views/master-view";
+import ReportsView from "./erapor/views/reports-view";
+import SettingsView from "./erapor/views/settings-view";
+import type {
+  AssignmentRecord,
+  AtpModuleRecord,
+  AtpObjectiveRecord,
+  ClassGroupRecord,
+  CurrentUser,
+  MasterEditor,
+  MasterEditorKind,
+  MasterTab,
+  Program,
+  ReportLockState,
+  SchoolSettingsRecord,
+  ScoreDraft,
+  Student,
+  SubjectRecord,
+  ViewId,
+} from "./erapor/types";
+
+type ConfirmRequest = {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  tone: "danger" | "warning" | "default";
+  onConfirm: () => Promise<void>;
+};
+
+type PendingScopeChange = {
+  label: string;
+  apply: () => void;
+};
+
+export default function EraporClient({ currentUser, selectedPeriod, onLogout }: { currentUser: CurrentUser; selectedPeriod: { academicYear: string; semester: number }; onLogout: () => Promise<void> }) {
+  const [view, setView] = useState<ViewId>("dashboard");
+
+
+  const [students, setStudents] = useState<Student[]>([]);
+  const [staff, setStaff] = useState<StaffRecord[]>([]);
+  const [classGroups, setClassGroups] = useState<ClassGroupRecord[]>([]);
+  const [subjects, setSubjects] = useState<SubjectRecord[]>([]);
+  const [assignments, setAssignments] = useState<AssignmentRecord[]>([]);
+  const [atpModules, setAtpModules] = useState<AtpModuleRecord[]>([]);
+  const [databaseConnected, setDatabaseConnected] = useState(false);
+  const [databaseProvider, setDatabaseProvider] = useState("Database");
+  const [settings, setSettings] = useState<SchoolSettingsRecord>({ ...defaultSettings, ...selectedPeriod });
+  const [reportLock, setReportLock] = useState<ReportLockState>({ locked: false, lockedBy: "", lockedAt: "", note: "" });
+  const [loadedPeriod] = useState(selectedPeriod);
+  const [program, setProgram] = useState<Program>("Paket B");
+  const [phase, setPhase] = useState("D");
+  const [grade, setGrade] = useState("VIII");
+  const [subjectCode, setSubjectCode] = useState("B-IPA");
+  const [semesterLabel, setSemesterLabel] = useState<"Ganjil" | "Genap">("Ganjil");
+  const [moduleId, setModuleId] = useState("");
+  const [selectedStudentId, setSelectedStudentId] = useState(1);
+  const [reportProgram, setReportProgram] = useState<Program>("Paket A");
+  const [activeReportPage, setActiveReportPage] = useState("cover");
+  const [search, setSearch] = useState("");
+  const [toast, setToast] = useState<AppToast | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [pendingScopeChange, setPendingScopeChange] = useState<PendingScopeChange | null>(null);
+  const [scopeChangeBusy, setScopeChangeBusy] = useState(false);
+  const [masterTab, setMasterTab] = useState<MasterTab>("Peserta Didik");
+  const [saving, setSaving] = useState(false);
+  const [savingScores, setSavingScores] = useState(false);
+  const [scoreSaveStatus, setScoreSaveStatus] = useState<"saved" | "dirty" | "error">("saved");
+  const [pendingScores, setPendingScores] = useState<Record<string, ScoreDraft>>({});
+  const [masterEditor, setMasterEditor] = useState<MasterEditor | null>(null);
+  const [loadingPeriodData, setLoadingPeriodData] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [syncState, setSyncState] = useState<"loading" | "saving" | "saved" | "error">("loading");
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+
+
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/bootstrap?academicYear=${encodeURIComponent(selectedPeriod.academicYear)}&semester=${selectedPeriod.semester}`)
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error ?? "Gagal memuat data periode.");
+        return payload;
+      })
+      .then((payload) => {
+        if (!active || !payload) return;
+        setStudents(payload.students ?? []);
+        setStaff(payload.staff ?? []);
+        setClassGroups(payload.classGroups ?? []);
+        setSubjects(payload.subjects ?? []);
+        setAssignments(payload.assignments ?? []);
+        setReportLock(payload.reportLock ?? { locked: false, lockedBy: "", lockedAt: "", note: "" });
+        setDatabaseConnected(Boolean(payload.database?.connected));
+        setDatabaseProvider(payload.database?.provider ?? "Database");
+        const firstAssignment = payload.assignments?.[0] as AssignmentRecord | undefined;
+        const firstGroup = payload.classGroups?.[0] as ClassGroupRecord | undefined;
+        const firstStudent = payload.students?.[0] as Student | undefined;
+        if (currentUser.role === "teacher" && firstAssignment) {
+          setProgram(firstAssignment.program);
+          setGrade(firstAssignment.className === "Paket A" ? "I" : firstAssignment.className);
+          setPhase(firstAssignment.program === "Paket A" ? "A" : firstAssignment.program === "Paket B" ? "D" : firstAssignment.className === "X" ? "E" : "F");
+          setSubjectCode(firstAssignment.subjectCode);
+        } else if (currentUser.role === "homeroom" && firstGroup) {
+          setProgram(firstGroup.program);
+          setGrade(firstGroup.className === "Paket A" ? "I" : firstGroup.className);
+          setPhase(firstGroup.program === "Paket A" ? "A" : firstGroup.program === "Paket B" ? "D" : firstGroup.className === "X" ? "E" : "F");
+          setReportProgram(firstStudent?.program ?? firstGroup.program);
+          if (firstStudent) setSelectedStudentId(firstStudent.id);
+        }
+        if (payload.atpModules) setAtpModules(payload.atpModules);
+        if (payload.settings) {
+          const nextSettings = { ...defaultSettings, ...payload.settings, ...selectedPeriod };
+          setSettings(nextSettings);
+          setSemesterLabel(selectedPeriod.semester === 1 ? "Ganjil" : "Genap");
+        }
+        const syncedAt = new Date().toISOString();
+        setLastSyncedAt(syncedAt);
+        setSyncState("saved");
+      })
+      .catch((error) => {
+        if (!active) return;
+        const message = error instanceof Error ? error.message : "Gagal memuat data periode.";
+        setLoadError(message);
+        setSyncState("error");
+        setToast({ message, tone: "danger" });
+      })
+      .finally(() => {
+        if (active) setLoadingPeriodData(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUser.role, reloadKey, selectedPeriod]);
+
+  const reportStudents = useMemo(() => students.filter((student) => student.program === reportProgram), [reportProgram, students]);
+  const selectedStudent = useMemo(() => reportStudents.find((student) => student.id === selectedStudentId) ?? reportStudents[0] ?? {
+    id: 0,
+    nisn: "-",
+    name: "Belum ada warga belajar",
+    program: reportProgram,
+    className: "-",
+    phase: reportProgram === "Paket A" ? "A" : reportProgram === "Paket B" ? "D" : "E",
+    gender: "L" as const,
+    status: "Perlu dilengkapi" as const,
+    scores: [0, 0, 0, 0],
+    sick: 0,
+    permit: 0,
+    absent: 0,
+    note: "Data peserta didik pada periode ini belum tersedia.",
+    electiveSubjectCodes: [],
+    extracurricular: [],
+  }, [reportProgram, reportStudents, selectedStudentId]);
+  const selectedHomeroom = classGroups.find((group) => group.program === selectedStudent.program && group.className === selectedStudent.className)?.homeroomTeacher ?? "Belum ditetapkan";
+  const allPrograms: Program[] = ["Paket A", "Paket B", "Paket C"];
+  const programOptions = currentUser.role === "teacher"
+    ? allPrograms.filter((item) => assignments.some((assignment) => assignment.program === item))
+    : allPrograms;
+  const effectiveProgram = programOptions.includes(program) ? program : programOptions[0] ?? program;
+  const phaseOptions = effectiveProgram === "Paket A" ? ["A", "B", "C"] : effectiveProgram === "Paket B" ? ["D"] : ["E", "F"];
+  const effectivePhase = phaseOptions.includes(phase) ? phase : phaseOptions[0];
+  const gradesByPhase: Record<string, string[]> = {
+    A: ["I", "II"],
+    B: ["III", "IV"],
+    C: ["V", "VI"],
+    D: ["VII", "VIII", "IX"],
+    E: ["X"],
+    F: ["XI", "XII"],
+  };
+  const configuredGradeOptions = gradesByPhase[effectivePhase] ?? [];
+  const gradeOptions = currentUser.role === "teacher"
+    ? configuredGradeOptions.filter((item) => assignments.some((assignment) => assignmentCoversGrade(assignment, effectiveProgram, item)))
+    : configuredGradeOptions;
+  const effectiveGrade = gradeOptions.includes(grade) ? grade : gradeOptions[0];
+  const atpSubjectOptions = Array.from(
+    new Map(
+      atpModules
+        .filter((item) => item.phase === effectivePhase && item.grade === effectiveGrade)
+        .filter((item) => currentUser.role !== "teacher" || assignments.some((assignment) =>
+          assignment.subjectCode === item.subjectCode && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
+        ))
+        .map((item) => [item.subjectCode, { code: item.subjectCode, name: item.subject }]),
+    ).values(),
+  );
+  const masterSubjectOptions = subjects
+    .filter((item) => item.program === effectiveProgram && item.phase.includes(effectivePhase))
+    .filter((item) => currentUser.role !== "teacher" || assignments.some((assignment) =>
+      assignment.subjectCode === item.code && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
+    ))
+    .map((item) => ({ code: item.code, name: item.name }));
+  const subjectOptions = atpSubjectOptions.length ? atpSubjectOptions : masterSubjectOptions;
+  const effectiveSubjectCode = subjectOptions.some((item) => item.code === subjectCode)
+    ? subjectCode
+    : subjectOptions[0]?.code ?? "DEMO";
+  const moduleOptions = atpModules.filter(
+    (item) =>
+      item.phase === effectivePhase &&
+      item.grade === effectiveGrade &&
+      item.subjectCode === effectiveSubjectCode &&
+      item.semester === semesterLabel,
+  );
+  const activeModule = moduleOptions.find((item) => item.moduleId === moduleId) ?? moduleOptions[0];
+  const activeObjectives: AtpObjectiveRecord[] = activeModule?.objectives ?? tpLabels.map((description, index) => ({
+    id: `${effectiveSubjectCode}-${index + 1}`,
+    objectiveOrder: index + 1,
+    code: `TP ${index + 1}`,
+    description,
+    jp: 0,
+  }));
+  const activeSubjectName = activeModule?.subject ?? subjectOptions.find((item) => item.code === effectiveSubjectCode)?.name ?? "Mata Pelajaran";
+  const canInputActiveScope = currentUser.role === "admin" || (currentUser.role === "teacher" && assignments.some((assignment) =>
+    assignment.subjectCode === effectiveSubjectCode
+      && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
+  ));
+  const programStudents = students.filter(
+    (student) =>
+      student.program === effectiveProgram &&
+      (student.className === effectiveGrade ||
+        (effectiveProgram === "Paket A" && student.className === "Paket A" && student.phase === effectivePhase)),
+  );
+  const scoresForModule = (student: Student) =>
+    activeObjectives.map((objective, index) =>
+      student.scoreMap?.[`${effectiveSubjectCode}:${objective.id}`] ??
+      student.scoreMap?.[`${effectiveSubjectCode}:${objective.objectiveOrder}`] ??
+      (activeModule ? 0 : student.scores[index] ?? 0),
+    );
+  const programAverage = average(programStudents.map((student) => average(scoresForModule(student))));
+  const pendingScoreCount = Object.keys(pendingScores).length;
+  const filteredStudents = students.filter((student) =>
+    `${student.name} ${student.nisn} ${student.program} ${student.className}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  const query = search.toLowerCase();
+  const filteredStaff = staff.filter((item) => `${item.name} ${item.nip} ${item.position}`.toLowerCase().includes(query));
+  const filteredGroups = classGroups.filter((item) => `${item.code} ${item.program} ${item.className} ${item.phase}`.toLowerCase().includes(query));
+  const filteredSubjects = subjects.filter((item) => `${item.code} ${item.name} ${item.program} ${item.groupName}`.toLowerCase().includes(query));
+  const filteredAssignments = assignments.filter((item) => `${item.teacher} ${item.subject} ${item.program} ${item.className}`.toLowerCase().includes(query));
+  const assignmentScopeCounts = assignments.reduce<Record<string, number>>((counts, item) => {
+    const key = `${item.subjectCode}|${item.className}`;
+    counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {});
+  const activeStaff = staff.filter((item) => item.isActive);
+  const inferToastTone = (message: string): AppToast["tone"] => {
+    if (/gagal|belum berhasil|error/i.test(message)) return "danger";
+    if (/tidak dapat|hanya dapat|dikunci|maksimal|belum memiliki|belum lengkap|belum dapat/i.test(message)) return "warning";
+    if (/diperiksa|terverifikasi|ditandai|informasi/i.test(message)) return "info";
+    return "success";
+  };
+
+  const showToast = (message: string, tone?: AppToast["tone"]) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ message, tone: tone ?? inferToastTone(message) });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3200);
+  };
+
+  const runConfirmRequest = async () => {
+    if (!confirmRequest || confirmBusy) return;
+    setConfirmBusy(true);
+    try {
+      await confirmRequest.onConfirm();
+      setConfirmRequest(null);
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  const requestScopeChange = (label: string, apply: () => void) => {
+    if (!pendingScoreCount) {
+      apply();
+      return;
+    }
+    setPendingScopeChange({ label, apply });
+  };
+
+  const changeProgram = (nextProgram: Program) => {
+    if (nextProgram === effectiveProgram) return;
+    requestScopeChange("program", () => {
+      const nextPhase = nextProgram === "Paket A" ? "A" : nextProgram === "Paket B" ? "D" : "E";
+      setProgram(nextProgram);
+      setPhase(nextPhase);
+      setGrade(gradesByPhase[nextPhase][0]);
+      setSubjectCode("");
+      setModuleId("");
+    });
+  };
+
+  const changePhase = (value: string) => {
+    if (value === effectivePhase) return;
+    requestScopeChange("fase", () => {
+      setPhase(value);
+      setGrade(gradesByPhase[value][0]);
+      setSubjectCode("");
+      setModuleId("");
+    });
+  };
+
+  const changeGrade = (value: string) => {
+    if (value === effectiveGrade) return;
+    requestScopeChange("kelas", () => {
+      setGrade(value);
+      setSubjectCode("");
+      setModuleId("");
+    });
+  };
+
+  const changeSubject = (value: string) => {
+    if (value === effectiveSubjectCode) return;
+    requestScopeChange("mata pelajaran", () => {
+      setSubjectCode(value);
+      setModuleId("");
+    });
+  };
+
+  const changeModule = (value: string) => {
+    if (value === (activeModule?.moduleId ?? "")) return;
+    requestScopeChange("bab / unit ATP", () => setModuleId(value));
+  };
+
+  const persist = async (payload: Record<string, unknown>) => {
+    setSyncState("saving");
+    try {
+      const response = await fetch("/api/bootstrap", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (response.ok) {
+        setLastSyncedAt(new Date().toISOString());
+        setSyncState("saved");
+      } else {
+        setSyncState("error");
+      }
+      return response.ok;
+    } catch {
+      setSyncState("error");
+      return false;
+    }
+  };
+
+  const refreshPeriodData = async () => {
+    try {
+      const response = await fetch("/api/bootstrap");
+      if (!response.ok) {
+        setSyncState("error");
+        return false;
+      }
+      const payload = await response.json();
+      setStudents(payload.students ?? []);
+      setStaff(payload.staff ?? []);
+      setClassGroups(payload.classGroups ?? []);
+      setSubjects(payload.subjects ?? []);
+      setAssignments(payload.assignments ?? []);
+      setReportLock(payload.reportLock ?? { locked: false, lockedBy: "", lockedAt: "", note: "" });
+      setDatabaseConnected(Boolean(payload.database?.connected));
+      setDatabaseProvider(payload.database?.provider ?? "Database");
+      setLastSyncedAt(new Date().toISOString());
+      setSyncState("saved");
+      return true;
+    } catch {
+      setSyncState("error");
+      return false;
+    }
+  };
+
+  const openNewEditor = () => {
+    if (masterTab === "Peserta Didik") setMasterEditor({ kind: "student", data: { nisn: "", name: "", program: "Paket A", className: "I", phase: "A", gender: "L", status: "Aktif" } });
+    if (masterTab === "Pamong/Tutor") setMasterEditor({ kind: "staff", data: { name: "", nip: "", birthYear: "", position: "Pamong / Tutor", role: "teacher" } });
+    if (masterTab === "Rombel") setMasterEditor({ kind: "classGroup", data: { code: "", program: "Paket A", className: "I", phase: "A", isActive: true } });
+    if (masterTab === "Mata Pelajaran") setMasterEditor({ kind: "subject", data: { code: "", name: "", program: "Paket A", phase: "A-C", groupName: "Umum", isActive: true } });
+    if (masterTab === "Penugasan") setMasterEditor({ kind: "assignment", data: { userId: staff.find((item) => item.isActive)?.id ?? 0, subjectId: subjects[0]?.id ?? 0, className: classGroups[0]?.className ?? "Paket A" } });
+  };
+
+  const setEditorField = (field: string, value: string | number | boolean) => setMasterEditor((current) => current ? ({ ...current, data: { ...current.data, [field]: value } }) : current);
+
+  const saveMasterEditor = async () => {
+    if (!masterEditor) return;
+    setSaving(true);
+    let payload: Record<string, unknown>;
+    if (masterEditor.kind === "student") payload = { action: "sync", student: { ...masterEditor.data, id: masterEditor.data.id || undefined, scores: [0, 0, 0, 0], sick: masterEditor.data.sick ?? 0, permit: masterEditor.data.permit ?? 0, absent: masterEditor.data.absent ?? 0, note: masterEditor.data.note ?? "" }, ...loadedPeriod };
+    else if (masterEditor.kind === "staff") payload = { action: "upsertStaff", staff: masterEditor.data, ...loadedPeriod };
+    else if (masterEditor.kind === "classGroup") payload = { action: "upsertClassGroup", classGroup: masterEditor.data, ...loadedPeriod };
+    else if (masterEditor.kind === "subject") payload = { action: "upsertSubject", subject: masterEditor.data, ...loadedPeriod };
+    else payload = { action: "upsertAssignment", assignment: masterEditor.data, ...loadedPeriod };
+    const ok = await persist(payload);
+    if (ok) await refreshPeriodData();
+    setSaving(false);
+    if (ok) setMasterEditor(null);
+    showToast(ok ? "Data master berhasil disimpan pada periode ini." : "Data belum berhasil disimpan. Periksa kembali isian atau data ganda.");
+  };
+
+  const removeMasterRecord = (kind: MasterEditorKind, id: number, label: string, extra?: Record<string, unknown>) => {
+    setConfirmRequest({
+      title: `Hapus ${label}?`,
+      description: `Data ini akan dihapus dari ${loadedPeriod.academicYear} Semester ${loadedPeriod.semester}. Tindakan ini tidak dapat dibatalkan dari layar ini.`,
+      confirmLabel: "Hapus data",
+      tone: "danger",
+      onConfirm: async () => {
+        const action = kind === "student" ? "deleteStudent" : kind === "staff" ? "deleteStaff" : kind === "classGroup" ? "deleteClassGroup" : kind === "subject" ? "deleteSubject" : "deleteAssignment";
+        const ids = kind === "student" ? { studentId: id } : kind === "staff" ? { userId: id } : kind === "classGroup" ? { classGroupId: id } : kind === "subject" ? { subject: { id } } : { assignmentId: id };
+        const ok = await persist({ action, ...ids, ...extra, ...loadedPeriod });
+        if (ok) await refreshPeriodData();
+        showToast(ok ? `${label} dihapus dari periode aktif.` : `${label} belum berhasil dihapus.`, ok ? "success" : "danger");
+      },
+    });
+  };
+
+  const saveSettings = async () => {
+    setSaving(true);
+    const ok = await persist({
+      action: "settings",
+      settings: { ...settings, ...loadedPeriod },
+      ...loadedPeriod,
+    });
+    setSaving(false);
+    showToast(ok ? `Pengaturan ${loadedPeriod.academicYear} Semester ${loadedPeriod.semester} berhasil disimpan.` : "Pengaturan belum berhasil disimpan.");
+  };
+
+  const updateReportLock = async (nextLocked: boolean) => {
+    if (currentUser.role !== "admin") {
+      showToast("Penguncian rapor hanya dapat dilakukan administrator.", "warning");
+      return;
+    }
+
+    setConfirmRequest({
+      title: nextLocked ? "Kunci rapor periode aktif?" : "Buka kembali rapor periode aktif?",
+      description: nextLocked
+        ? "Nilai, kehadiran, catatan, dan pilihan mata pelajaran pada periode ini tidak dapat diubah setelah dikunci."
+        : "Periode akan dibuka kembali sehingga nilai, kehadiran, catatan, dan pilihan mata pelajaran dapat diedit.",
+      confirmLabel: nextLocked ? "Kunci rapor" : "Buka kunci",
+      tone: "warning",
+      onConfirm: async () => {
+        setSaving(true);
+        const ok = await persist({
+          action: "reportLock",
+          reportLocked: nextLocked,
+          reportLockNote: nextLocked ? "Periode dikunci melalui E-Rapor." : "Periode dibuka kembali melalui E-Rapor.",
+          ...loadedPeriod,
+        });
+        if (ok) {
+          await refreshPeriodData();
+          if (nextLocked) {
+            setPendingScores({});
+            setScoreSaveStatus("saved");
+          }
+        }
+        setSaving(false);
+        showToast(
+          ok
+            ? nextLocked ? "Rapor periode aktif berhasil dikunci." : "Kunci rapor periode aktif berhasil dibuka."
+            : "Status penguncian rapor belum berhasil diubah.",
+          ok ? "success" : "danger",
+        );
+      },
+    });
+  };
+
+  const updateHomeroom = async (classGroupId: number, userId: number) => {
+    const teacher = staff.find((item) => item.id === userId);
+    setClassGroups((items) => items.map((item) => item.id === classGroupId ? { ...item, homeroomUserId: userId, homeroomTeacher: teacher?.name ?? "Belum ditetapkan" } : item));
+    const ok = await persist({ action: "homeroom", classGroupId, userId, ...loadedPeriod });
+    showToast(ok ? "Wali kelas periode aktif diperbarui." : "Wali kelas belum berhasil disimpan.");
+  };
+
+  const updateStaffStatus = async (userId: number, isActive: boolean) => {
+    setStaff((items) => items.map((item) => item.id === userId ? { ...item, isActive } : item));
+    const ok = await persist({ action: "staffPeriod", userId, isActive, ...loadedPeriod });
+    showToast(ok ? "Status PTK pada periode aktif diperbarui." : "Status PTK belum berhasil disimpan.");
+  };
+
+  const updateHomeroomAccess = async (item: StaffRecord, homeroomAccessOpen: boolean) => {
+    if (!item.isHomeroom) return;
+    setStaff((items) => items.map((staffItem) => staffItem.id === item.id ? { ...staffItem, homeroomAccessOpen } : staffItem));
+    const ok = await persist({ action: "homeroomAccess", userId: item.id, homeroomAccessOpen, ...loadedPeriod });
+    if (!ok) {
+      setStaff((items) => items.map((staffItem) => staffItem.id === item.id ? { ...staffItem, homeroomAccessOpen: !homeroomAccessOpen } : staffItem));
+    }
+    showToast(ok
+      ? `Akses Wali Kelas ${item.name} ${homeroomAccessOpen ? "dibuka" : "dikunci"}.`
+      : "Pengaturan akses Wali Kelas belum berhasil disimpan.");
+  };
+
+  const resetStaffPassword = (item: StaffRecord) => {
+    setConfirmRequest({
+      title: `Reset kata sandi ${item.name}?`,
+      description: "Kata sandi akan kembali menjadi 1234 dan akun wajib membuat kata sandi baru saat login berikutnya.",
+      confirmLabel: "Reset kata sandi",
+      tone: "warning",
+      onConfirm: async () => {
+        const ok = await persist({ action: "resetStaffPassword", userId: item.id, ...loadedPeriod });
+        if (ok) {
+          setStaff((items) => items.map((staffItem) => staffItem.id === item.id ? { ...staffItem, mustChangePassword: true } : staffItem));
+        }
+        showToast(ok ? `Kata sandi ${item.name} direset menjadi 1234.` : "Kata sandi belum berhasil direset.", ok ? "success" : "danger");
+      },
+    });
+  };
+
+  const updateTeachingAssignment = async (assignmentId: number, userId: number) => {
+    const teacher = staff.find((item) => item.id === userId);
+    setAssignments((items) => items.map((item) => item.id === assignmentId ? { ...item, teacherId: userId, teacher: teacher?.name ?? item.teacher } : item));
+    const ok = await persist({ action: "teachingAssignment", assignmentId, userId, ...loadedPeriod });
+    showToast(ok ? "Pengampu mata pelajaran diperbarui." : "Pengampu belum berhasil disimpan.");
+  };
+
+  const updateScore = (studentId: number, objective: AtpObjectiveRecord, value: number) => {
+    if (reportLock.locked) {
+      showToast("Rapor periode ini sudah dikunci. Nilai tidak dapat diubah.");
+      return;
+    }
+    const normalizedScore = Math.min(100, Math.max(0, value || 0));
+    const scoreKey = `${effectiveSubjectCode}:${objective.id}`;
+    const draftKey = `${studentId}:${effectiveSubjectCode}:${objective.id}`;
+    setStudents((current) =>
+      current.map((student) => {
+        if (student.id !== studentId) return student;
+        return {
+          ...student,
+          scoreMap: { ...(student.scoreMap ?? {}), [scoreKey]: normalizedScore },
+        };
+      }),
+    );
+    setPendingScores((current) => ({
+      ...current,
+      [draftKey]: {
+        studentId,
+        subjectCode: effectiveSubjectCode,
+        objectiveOrder: objective.objectiveOrder,
+        tpId: objective.id,
+        score: normalizedScore,
+      },
+    }));
+    setScoreSaveStatus("dirty");
+  };
+
+  const saveScores = async (): Promise<boolean> => {
+    if (reportLock.locked) {
+      showToast("Rapor periode ini sudah dikunci. Buka kunci sebelum menyimpan nilai.");
+      return false;
+    }
+    const scoreItems = Object.values(pendingScores);
+    if (!scoreItems.length) {
+      showToast("Tidak ada perubahan nilai yang perlu disimpan.");
+      return true;
+    }
+    setSavingScores(true);
+    setSyncState("saving");
+    try {
+      const response = await fetch("/api/bootstrap", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "scores", scoreItems, ...loadedPeriod }),
+      });
+      const payload = await response.json().catch(() => ({})) as { error?: string; count?: number };
+      if (!response.ok) throw new Error(payload.error || "Nilai belum berhasil disimpan.");
+      setPendingScores({});
+      setScoreSaveStatus("saved");
+      setLastSyncedAt(new Date().toISOString());
+      setSyncState("saved");
+      showToast(`${payload.count ?? scoreItems.length} perubahan nilai berhasil disimpan ke database.`);
+      return true;
+    } catch (error) {
+      setScoreSaveStatus("error");
+      setSyncState("error");
+      showToast(error instanceof Error ? error.message : "Nilai belum berhasil disimpan.");
+      return false;
+    } finally {
+      setSavingScores(false);
+    }
+  };
+
+  const importCsv = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result ?? "");
+      const rows = text.split(/\r?\n/).filter(Boolean);
+      if (rows.length < 2) {
+        showToast("CSV belum memiliki baris data.");
+        return;
+      }
+      const separator = rows[0].includes(";") ? ";" : ",";
+      const additions = rows.slice(1).map((row, index) => {
+        const [nisn = "", name = "", rawProgram = "Paket A", className = "I", gender = "L"] = row.split(separator).map((cell) => cell.trim());
+        const normalizedProgram: Program = rawProgram.includes("C") ? "Paket C" : rawProgram.includes("B") ? "Paket B" : "Paket A";
+        const phase = normalizedProgram === "Paket C" ? (className === "X" ? "E" : "F") : normalizedProgram === "Paket B" ? "D" : ["I", "II"].includes(className) ? "A" : ["III", "IV"].includes(className) ? "B" : "C";
+        return {
+          id: Date.now() + index,
+          nisn: nisn || `IMP${Date.now()}${index}`,
+          name: name || `Peserta Didik ${index + 1}`,
+          program: normalizedProgram,
+          className,
+          phase,
+          gender: (gender.toUpperCase() === "P" ? "P" : "L") as "P" | "L",
+          status: "Aktif" as const,
+          scores: [0, 0, 0, 0],
+          sick: 0,
+          permit: 0,
+          absent: 0,
+          note: "",
+        };
+      });
+      setStudents((current) => [...current, ...additions]);
+      void persist({ action: "import", students: additions, ...loadedPeriod });
+      showToast(`${additions.length} peserta didik berhasil diimpor.`);
+      event.target.value = "";
+    };
+    reader.readAsText(file);
+  };
+
+  const renderDashboard = () => (
+    <DashboardView
+      currentUser={currentUser}
+      settings={settings}
+      databaseConnected={databaseConnected}
+      databaseProvider={databaseProvider}
+      students={students}
+      classGroups={classGroups}
+      activeStaff={activeStaff}
+      assignments={assignments}
+      subjects={subjects}
+      atpModules={atpModules}
+      reportLock={reportLock}
+      onNavigate={setView}
+    />
+  );
+
+  const renderMasterEditor = () => (
+    <MasterEditorModal
+      editor={masterEditor}
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      saving={saving}
+      staff={staff}
+      subjects={subjects}
+      classGroups={classGroups}
+      onClose={() => setMasterEditor(null)}
+      onFieldChange={setEditorField}
+      onSave={saveMasterEditor}
+    />
+  );
+
+  const renderMaster = () => (
+    <MasterView
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      masterTab={masterTab}
+      search={search}
+      filteredStudents={filteredStudents}
+      filteredStaff={filteredStaff}
+      filteredGroups={filteredGroups}
+      filteredSubjects={filteredSubjects}
+      filteredAssignments={filteredAssignments}
+      staff={staff}
+      classGroups={classGroups}
+      subjects={subjects}
+      assignments={assignments}
+      assignmentScopeCounts={assignmentScopeCounts}
+      currentUserId={currentUser.id}
+      onTabChange={(tab) => {
+        setMasterTab(tab);
+        setSearch("");
+      }}
+      onSearchChange={setSearch}
+      onAdd={openNewEditor}
+      onLogout={onLogout}
+      onImportCsv={importCsv}
+      onEdit={(kind, data) => setMasterEditor({ kind, data })}
+      onDelete={removeMasterRecord}
+      onResetStaffPassword={resetStaffPassword}
+      onStaffStatusChange={updateStaffStatus}
+      onHomeroomAccessChange={updateHomeroomAccess}
+      onHomeroomChange={updateHomeroom}
+      onTeachingAssignmentChange={updateTeachingAssignment}
+      onToast={showToast}
+    />
+  );
+
+  const renderCurriculum = () => (
+    <CurriculumView
+      atpModules={atpModules}
+      activeObjectives={activeObjectives}
+      activeModule={activeModule}
+      activeSubjectName={activeSubjectName}
+      effectiveProgram={effectiveProgram}
+      programOptions={programOptions}
+      effectivePhase={effectivePhase}
+      phaseOptions={phaseOptions}
+      effectiveGrade={effectiveGrade}
+      gradeOptions={gradeOptions}
+      effectiveSubjectCode={effectiveSubjectCode}
+      subjectOptions={subjectOptions}
+      semesterLabel={semesterLabel}
+      moduleOptions={moduleOptions}
+      onProgramChange={changeProgram}
+      onPhaseChange={changePhase}
+      onGradeChange={changeGrade}
+      onSubjectChange={changeSubject}
+      onModuleChange={changeModule}
+      onToast={showToast}
+    />
+  );
+
+  const renderGrades = () => (
+    <GradesView
+      pendingScoreCount={pendingScoreCount}
+      savingScores={savingScores}
+      scoreSaveStatus={scoreSaveStatus}
+      effectiveProgram={effectiveProgram}
+      programOptions={programOptions}
+      effectivePhase={effectivePhase}
+      phaseOptions={phaseOptions}
+      effectiveGrade={effectiveGrade}
+      gradeOptions={gradeOptions}
+      effectiveSubjectCode={effectiveSubjectCode}
+      subjectOptions={subjectOptions}
+      semesterLabel={semesterLabel}
+      activeModule={activeModule}
+      moduleOptions={moduleOptions}
+      activeSubjectName={activeSubjectName}
+      programStudents={programStudents}
+      programAverage={programAverage}
+      currentUserRole={currentUser.role}
+      canInputActiveScope={canInputActiveScope}
+      reportLocked={reportLock.locked}
+      activeObjectives={activeObjectives}
+      scoresForModule={scoresForModule}
+      onProgramChange={changeProgram}
+      onPhaseChange={changePhase}
+      onGradeChange={changeGrade}
+      onSubjectChange={changeSubject}
+      onModuleChange={changeModule}
+      onScoreChange={updateScore}
+      onSaveScores={saveScores}
+    />
+  );
+
+  const renderHomeroom = () => (
+    <HomeroomView
+      reportLock={reportLock}
+      canManageLock={currentUser.role === "admin"}
+      saving={saving}
+      students={students}
+      assignments={assignments}
+      atpModules={atpModules}
+      semester={loadedPeriod.semester}
+      onReportLockChange={updateReportLock}
+      onToast={showToast}
+    />
+  );
+
+  const renderAttendance = () => (
+    <AttendanceView
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      filteredStudents={filteredStudents}
+      search={search}
+      program={program}
+      reportLocked={reportLock.locked}
+      onSearchChange={setSearch}
+      onProgramChange={setProgram}
+      onAttendanceChange={(studentId, key, value) => setStudents((items) => items.map((item) => item.id === studentId ? { ...item, [key]: Math.max(0, Math.trunc(Number.isFinite(value) ? value : 0)) } : item))}
+      onNoteChange={(studentId, note) => setStudents((items) => items.map((item) => item.id === studentId ? { ...item, note } : item))}
+      onSave={async () => {
+        if (reportLock.locked) {
+          showToast("Rapor periode ini sudah dikunci. Kehadiran dan catatan tidak dapat diubah.");
+          return;
+        }
+        const ok = await persist({ action: "attendance", students, ...loadedPeriod });
+        showToast(ok ? "Catatan dan kehadiran periode aktif berhasil disimpan." : "Catatan dan kehadiran belum berhasil disimpan.");
+      }}
+    />
+  );
+
+  const reportScores = useMemo(() => {
+    const sourceSubjects = curriculumForStudent(selectedStudent);
+    const semesterLabel = loadedPeriod.semester === 1 ? "Ganjil" : "Genap";
+    const normalizeObjectiveText = (value: string) => {
+      const cleaned = value.trim().replace(/[.!?]+$/, "");
+      return cleaned ? `${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1)}` : "";
+    };
+
+    return sourceSubjects.map((subject) => {
+      const sourceCodes = subject.sourceCodes ?? [subject.code];
+      const objectives = atpModules
+        .filter((module) => sourceCodes.includes(module.subjectCode)
+          && module.phase === selectedStudent.phase
+          && module.grade === selectedStudent.className
+          && module.semester === semesterLabel)
+        .flatMap((module) => module.objectives.map((objective) => ({ objective, subjectCode: module.subjectCode })))
+        .filter((item, index, items) => items.findIndex((candidate) => candidate.objective.id === item.objective.id && candidate.subjectCode === item.subjectCode) === index);
+      const scoredObjectives = objectives
+        .map((item) => ({ ...item, score: selectedStudent.scoreMap?.[`${item.subjectCode}:${item.objective.id}`] ?? 0 }))
+        .filter((item) => item.score > 0);
+      const score = scoredObjectives.length
+        ? Math.round(scoredObjectives.reduce((total, item) => total + item.score, 0) / scoredObjectives.length)
+        : null;
+
+      if (!scoredObjectives.length) {
+        return { subject: subject.name, code: subject.code, groupName: subject.groupName, score, description: "Nilai dan deskripsi capaian belum diinput oleh pamong/tutor pengampu." };
+      }
+
+      const strongest = [...scoredObjectives].sort((a, b) =>
+        b.score - a.score || a.objective.objectiveOrder - b.objective.objectiveOrder,
+      )[0];
+      const improvement = [...scoredObjectives]
+        .filter((item) => item.score < SCORE_MASTERY_THRESHOLD)
+        .sort((a, b) => a.score - b.score || a.objective.objectiveOrder - b.objective.objectiveOrder)[0] ?? null;
+      const strengthText = normalizeObjectiveText(strongest.objective.description);
+      const improvementText = improvement ? normalizeObjectiveText(improvement.objective.description) : "";
+
+      let description: string;
+      if (strongest.score >= SCORE_MASTERY_THRESHOLD) {
+        description = `Menunjukkan penguasaan yang baik dalam ${strengthText}.`;
+        if (improvement && improvement.objective.id !== strongest.objective.id) {
+          description += ` Perlu penguatan dalam ${improvementText}.`;
+        }
+      } else if (improvement && improvement.objective.id !== strongest.objective.id) {
+        description = `Capaian terbaik saat ini terlihat pada ${strengthText}. Perlu penguatan dalam ${improvementText}.`;
+      } else {
+        description = `Perlu penguatan dalam ${improvementText || strengthText}.`;
+      }
+
+      return { subject: subject.name, code: subject.code, groupName: subject.groupName, score, description };
+    });
+  }, [atpModules, loadedPeriod.semester, selectedStudent]);
+
+  const reportScorePages = useMemo(() => {
+    const chunks: typeof reportScores[] = [];
+    for (let index = 0; index < reportScores.length; index += 8) chunks.push(reportScores.slice(index, index + 8));
+    return chunks.length ? chunks : [[]];
+  }, [reportScores]);
+
+  const reportPageItems = [
+    { id: "cover", label: "Sampul rapor", detail: "Halaman depan" },
+    { id: "identity", label: "Identitas", detail: "Peserta didik & satuan" },
+    ...reportScorePages.map((_, index) => ({ id: `scores-${index + 1}`, label: `Nilai & capaian${reportScorePages.length > 1 ? ` ${index + 1}` : ""}`, detail: "Capaian akademik" })),
+    { id: "activities", label: "Kegiatan", detail: "Kokurikuler & ekstrakurikuler" },
+    { id: "notes", label: "Catatan & pengesahan", detail: "Kehadiran dan tanda tangan" },
+  ];
+
+  const missingReportScores = reportScores.filter((row) => row.score === null).length;
+  const equivalencyLabel = selectedStudent.program === "Paket A" ? "SETARA SD" : selectedStudent.program === "Paket B" ? "SETARA SMP" : "SETARA SMA";
+  const isFinalClass = /^(VI|IX|XII)(?:-|$)/.test(selectedStudent.className);
+  const availablePackageCChoices = PACKAGE_C_CHOICE_CATALOG.filter((choice) =>
+    subjects.some((subject) => subject.isActive && subject.code === choice.code)
+      || atpModules.some((module) => module.phase === "F" && module.subjectCode === choice.code),
+  );
+  const selectedElectiveCount = selectedStudent.electiveSubjectCodes?.length ?? 0;
+  const packageCChoiceValid = selectedElectiveCount >= 4 && selectedElectiveCount <= 5;
+  const reportNeedsElectives = selectedStudent.program === "Paket C" && selectedStudent.phase === "F" && !packageCChoiceValid;
+  const reportIncomplete = missingReportScores > 0 || reportNeedsElectives;
+  const reportFormatLabel = `${selectedStudent.program} - Fase ${selectedStudent.phase} - Kelas ${selectedStudent.className}`;
+  const canManageElectives = currentUser.role === "admin" || currentUser.role === "homeroom";
+
+  const changeReportProgram = (nextProgram: Program) => {
+    setReportProgram(nextProgram);
+    const firstStudent = students.find((student) => student.program === nextProgram);
+    setSelectedStudentId(firstStudent?.id ?? 0);
+    setActiveReportPage("cover");
+  };
+
+  const toggleElectiveSubject = (subjectCode: string) => {
+    if (reportLock.locked) {
+      showToast("Rapor periode ini sudah dikunci. Pilihan mata pelajaran tidak dapat diubah.");
+      return;
+    }
+    if (!canManageElectives) {
+      showToast("Pilihan mata pelajaran hanya dapat diatur administrator atau wali kelas.");
+      return;
+    }
+    const selected = selectedStudent.electiveSubjectCodes ?? [];
+    if (!selected.includes(subjectCode) && selected.length >= 5) {
+      showToast("Maksimal 5 mata pelajaran pilihan untuk Fase F.");
+      return;
+    }
+    setStudents((items) => items.map((student) => student.id === selectedStudent.id
+      ? { ...student, electiveSubjectCodes: selected.includes(subjectCode) ? selected.filter((code) => code !== subjectCode) : [...selected, subjectCode] }
+      : student));
+  };
+
+  const saveElectiveSubjects = async () => {
+    if (reportLock.locked) {
+      showToast("Rapor periode ini sudah dikunci. Buka kunci sebelum menyimpan pilihan mata pelajaran.");
+      return;
+    }
+    if (!packageCChoiceValid) {
+      showToast("Pilih 4 sampai 5 mata pelajaran untuk peserta didik Fase F.");
+      return;
+    }
+    setSaving(true);
+    const ok = await persist({
+      action: "studentElectives",
+      studentId: selectedStudent.id,
+      electiveSubjectCodes: selectedStudent.electiveSubjectCodes ?? [],
+      ...loadedPeriod,
+    });
+    setSaving(false);
+    showToast(ok ? "Mata pelajaran pilihan peserta didik berhasil disimpan." : "Pilihan mata pelajaran gagal disimpan.");
+  };
+
+  const renderReports = () => (
+    <ReportsView
+      students={students}
+      reportProgram={reportProgram}
+      reportStudents={reportStudents}
+      selectedStudent={selectedStudent}
+      settings={settings}
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      reportIncomplete={reportIncomplete}
+      reportNeedsElectives={reportNeedsElectives}
+      missingReportScores={missingReportScores}
+      selectedElectiveCount={selectedElectiveCount}
+      packageCChoiceValid={packageCChoiceValid}
+      availablePackageCChoices={availablePackageCChoices}
+      canManageElectives={canManageElectives}
+      reportLocked={reportLock.locked}
+      saving={saving}
+      reportFormatLabel={reportFormatLabel}
+      reportPageItems={reportPageItems}
+      activeReportPage={activeReportPage}
+      equivalencyLabel={equivalencyLabel}
+      reportScorePages={reportScorePages}
+      isFinalClass={isFinalClass}
+      selectedHomeroom={selectedHomeroom}
+      onArchive={() => showToast("Rapor telah ditandai untuk arsip semester.")}
+      onProgramChange={changeReportProgram}
+      onStudentChange={(studentId) => {
+        setSelectedStudentId(studentId);
+        setActiveReportPage("cover");
+      }}
+      onToggleElective={toggleElectiveSubject}
+      onSaveElectives={saveElectiveSubjects}
+      onPageChange={setActiveReportPage}
+    />
+  );
+
+  const renderSettings = () => (
+    <SettingsView
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      settings={settings}
+      saving={saving}
+      activeStaff={activeStaff}
+      assignments={assignments}
+      currentUserId={currentUser.id}
+      onSave={saveSettings}
+      onSettingsChange={(field, value) => setSettings((current) => ({ ...current, [field]: value }))}
+      onEditStaff={(item) => setMasterEditor({
+        kind: "staff",
+        data: {
+          id: item.id,
+          name: item.name,
+          nip: item.nip,
+          birthYear: item.birthYear,
+          position: item.position,
+          role: item.role,
+        },
+      })}
+      onHomeroomAccessChange={updateHomeroomAccess}
+      onOpenMasterTab={(tab) => {
+        setMasterTab(tab);
+        setSearch("");
+        setView("master");
+      }}
+    />
+  );
+
+  const renderView = () => {
+    if (view === "dashboard") return renderDashboard();
+    if (view === "master") return renderMaster();
+    if (view === "curriculum") return renderCurriculum();
+    if (view === "grades") return renderGrades();
+    if (view === "homeroom") return renderHomeroom();
+    if (view === "attendance") return renderAttendance();
+    if (view === "reports") return renderReports();
+    return renderSettings();
+  };
+
+  return (
+    <EraporShell
+      currentUser={currentUser}
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      view={view}
+      onViewChange={setView}
+      onLogout={onLogout}
+      overlay={(
+        <>
+          {renderMasterEditor()}
+          <ConfirmDialog
+            open={Boolean(confirmRequest)}
+            title={confirmRequest?.title ?? ""}
+            description={confirmRequest?.description ?? ""}
+            confirmLabel={confirmRequest?.confirmLabel}
+            tone={confirmRequest?.tone}
+            busy={confirmBusy}
+            onCancel={() => {
+              if (!confirmBusy) setConfirmRequest(null);
+            }}
+            onConfirm={runConfirmRequest}
+          />
+          <UnsavedChangesDialog
+            open={Boolean(pendingScopeChange)}
+            count={pendingScoreCount}
+            busy={savingScores || scopeChangeBusy}
+            onCancel={() => {
+              if (!savingScores && !scopeChangeBusy) setPendingScopeChange(null);
+            }}
+            onDiscard={async () => {
+              const action = pendingScopeChange?.apply;
+              setScopeChangeBusy(true);
+              setPendingScores({});
+              setScoreSaveStatus("saved");
+              try {
+                const refreshed = await refreshPeriodData();
+                if (!refreshed) {
+                  showToast("Perubahan lokal sudah dibuang, tetapi data server belum berhasil dimuat ulang.", "danger");
+                  return;
+                }
+                setPendingScopeChange(null);
+                showToast("Perubahan nilai dibuang.", "info");
+                action?.();
+              } finally {
+                setScopeChangeBusy(false);
+              }
+            }}
+            onSave={async () => {
+              const action = pendingScopeChange?.apply;
+              const saved = await saveScores();
+              if (!saved) return;
+              setPendingScopeChange(null);
+              action?.();
+            }}
+          />
+        </>
+      )}
+      toast={toast}
+      onToastDismiss={() => setToast(null)}
+      syncState={loadingPeriodData ? "loading" : loadError ? "error" : (saving || savingScores || confirmBusy || scopeChangeBusy) ? "saving" : syncState}
+      lastSyncedAt={lastSyncedAt}
+    >
+      {loadingPeriodData ? (
+        <AppLoadingState />
+      ) : loadError ? (
+        <AppLoadError
+          message={loadError}
+          onRetry={() => {
+            setToast(null);
+            setLoadingPeriodData(true);
+            setLoadError(null);
+            setSyncState("loading");
+            setReloadKey((current) => current + 1);
+          }}
+        />
+      ) : renderView()}
+    </EraporShell>
+  );
+}
+
+
+
+
+
+
+

@@ -1,0 +1,338 @@
+﻿"use client";
+
+import {
+  CalendarDays,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  PencilLine,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { useRef, type ChangeEvent } from "react";
+import StaffMasterTable, { type StaffRecord } from "../../components/staff-master-table";
+import { Badge, Button, Card, EmptyState, cn } from "../../components/ui/primitives";
+import { SearchInput, SelectInput } from "../../components/ui/controls";
+import { Notice, PageHeader, Stack } from "../../components/ui/surfaces";
+import { DataTable, TableShell, Toolbar } from "../../components/ui/table";
+import { ProgramPill, StatusBadge } from "../status-ui";
+import type {
+  AssignmentRecord,
+  ClassGroupRecord,
+  MasterEditorKind,
+  MasterTab,
+  Student,
+  SubjectRecord,
+} from "../types";
+
+type EditorData = Record<string, string | number | boolean | undefined>;
+
+type Props = {
+  academicYear: string;
+  semester: number;
+  masterTab: MasterTab;
+  search: string;
+  filteredStudents: Student[];
+  filteredStaff: StaffRecord[];
+  filteredGroups: ClassGroupRecord[];
+  filteredSubjects: SubjectRecord[];
+  filteredAssignments: AssignmentRecord[];
+  staff: StaffRecord[];
+  classGroups: ClassGroupRecord[];
+  subjects: SubjectRecord[];
+  assignments: AssignmentRecord[];
+  assignmentScopeCounts: Record<string, number>;
+  currentUserId: number;
+  onTabChange: (tab: MasterTab) => void;
+  onSearchChange: (value: string) => void;
+  onAdd: () => void;
+  onLogout: () => void | Promise<void>;
+  onImportCsv: (event: ChangeEvent<HTMLInputElement>) => void;
+  onEdit: (kind: MasterEditorKind, data: EditorData) => void;
+  onDelete: (kind: MasterEditorKind, id: number, label: string, extra?: Record<string, unknown>) => void | Promise<void>;
+  onResetStaffPassword: (item: StaffRecord) => void | Promise<void>;
+  onStaffStatusChange: (userId: number, active: boolean) => void | Promise<void>;
+  onHomeroomAccessChange: (item: StaffRecord, open: boolean) => void | Promise<void>;
+  onHomeroomChange: (classGroupId: number, userId: number) => void | Promise<void>;
+  onTeachingAssignmentChange: (assignmentId: number, userId: number) => void | Promise<void>;
+  onToast: (message: string) => void;
+};
+
+const tabs: MasterTab[] = ["Peserta Didik", "Pamong/Tutor", "Rombel", "Mata Pelajaran", "Penugasan"];
+
+function PersonCell({ name, detail }: { name: string; detail: string }) {
+  return (
+    <div className="flex min-w-[210px] items-center gap-3">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-app-blue/10 text-[11px] font-bold text-app-blue">
+        {name.split(" ").map((part) => part[0]).slice(0, 2).join("")}
+      </span>
+      <div>
+        <strong className="block text-app-ink">{name}</strong>
+        <small className="mt-1 block text-[11px] text-app-muted">{detail}</small>
+      </div>
+    </div>
+  );
+}
+
+export default function MasterView({
+  academicYear,
+  semester,
+  masterTab,
+  search,
+  filteredStudents,
+  filteredStaff,
+  filteredGroups,
+  filteredSubjects,
+  filteredAssignments,
+  staff,
+  classGroups,
+  subjects,
+  assignments,
+  assignmentScopeCounts,
+  currentUserId,
+  onTabChange,
+  onSearchChange,
+  onAdd,
+  onLogout,
+  onImportCsv,
+  onEdit,
+  onDelete,
+  onResetStaffPassword,
+  onStaffStatusChange,
+  onHomeroomAccessChange,
+  onHomeroomChange,
+  onTeachingAssignmentChange,
+  onToast,
+}: Props) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const count = masterTab === "Peserta Didik"
+    ? filteredStudents.length
+    : masterTab === "Pamong/Tutor"
+      ? filteredStaff.length
+      : masterTab === "Rombel"
+        ? filteredGroups.length
+        : masterTab === "Mata Pelajaran"
+          ? filteredSubjects.length
+          : filteredAssignments.length;
+
+  const addLabel = masterTab === "Peserta Didik"
+    ? "peserta"
+    : masterTab === "Pamong/Tutor"
+      ? "PTK"
+      : masterTab === "Rombel"
+        ? "rombel"
+        : masterTab === "Mata Pelajaran"
+          ? "mapel"
+          : "penugasan";
+
+  const emptyAction = search ? (
+    <Button onClick={() => onSearchChange("")}>Tampilkan semua data</Button>
+  ) : masterTab === "Peserta Didik" ? (
+    <div className="flex flex-wrap justify-center gap-2">
+      <Button variant="primary" onClick={onAdd}><Plus size={16} /> Tambah peserta</Button>
+      <Button onClick={() => fileInputRef.current?.click()}><Upload size={16} /> Impor CSV</Button>
+    </div>
+  ) : (
+    <Button variant="primary" onClick={onAdd}><Plus size={16} /> Tambah {addLabel}</Button>
+  );
+
+  return (
+    <Stack>
+      <PageHeader
+        eyebrow="PENGELOLAAN OLEH ADMIN"
+        title="Data master satuan pendidikan"
+        description={`Setiap tabel hanya menampilkan data Tahun Pelajaran ${academicYear}, Semester ${semester}.`}
+        actions={(
+          <>
+            {masterTab === "Peserta Didik" ? (
+              <Button onClick={() => fileInputRef.current?.click()}><Upload size={17} /> Impor CSV</Button>
+            ) : null}
+            <Button variant="primary" onClick={onAdd}><Plus size={17} /> Tambah {addLabel}</Button>
+          </>
+        )}
+      />
+
+      <Notice icon={<CalendarDays size={18} />} tone="gold" title={`Periode data: ${academicYear} - Semester ${semester} (${semester === 1 ? "Ganjil" : "Genap"})`}>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span>Perubahan wali kelas, pengampu, peserta didik, nilai, dan kehadiran tidak memengaruhi periode lain.</span>
+          <button className="inline-flex shrink-0 items-center gap-1 font-semibold text-app-blue hover:text-app-ink" onClick={() => void onLogout()}>Keluar & ganti periode <ChevronRight size={15} /></button>
+        </div>
+      </Notice>
+
+      <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={onImportCsv} hidden />
+
+      <Card className="overflow-hidden">
+        <div className="flex gap-1 overflow-x-auto border-b border-app-border px-4 pt-3">
+          {tabs.map((tab) => (
+            <button
+              className={cn(
+                "relative shrink-0 px-3 py-3 text-[12px] font-semibold text-app-muted transition hover:text-app-ink",
+                masterTab === tab && "text-app-blue after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-app-accent",
+              )}
+              key={tab}
+              onClick={() => onTabChange(tab)}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+
+        <Toolbar>
+          <SearchInput
+            value={search}
+            onChange={onSearchChange}
+            placeholder={`Cari ${masterTab.toLowerCase()}...`}
+            className="w-full sm:max-w-sm"
+          />
+          <div className="flex items-center gap-2">
+            <Badge variant="neutral">{count} data</Badge>
+            <Button variant="ghost" size="icon" onClick={() => onSearchChange("")} aria-label="Segarkan pencarian"><RefreshCw size={17} /></Button>
+          </div>
+        </Toolbar>
+
+        {masterTab === "Peserta Didik" ? (
+          filteredStudents.length ? (
+            <TableShell>
+              <DataTable stickyLastColumn>
+                <thead><tr><th>Nama / NISN</th><th>Program</th><th>Kelas</th><th>Fase</th><th>JK</th><th>Status</th><th>Aksi</th></tr></thead>
+                <tbody>
+                  {filteredStudents.map((student) => (
+                    <tr key={student.id}>
+                      <td><PersonCell name={student.name} detail={student.nisn} /></td>
+                      <td><ProgramPill program={student.program} /></td>
+                      <td>{student.className}</td>
+                      <td><Badge variant="blue">Fase {student.phase}</Badge></td>
+                      <td>{student.gender}</td>
+                      <td><StatusBadge status={student.status} /></td>
+                      <td>
+                        <div className="flex items-center gap-1">
+                          <Button size="icon" variant="ghost" aria-label={`Edit ${student.name}`} onClick={() => onEdit("student", { id: student.id, nisn: student.nisn, name: student.name, program: student.program, className: student.className, phase: student.phase, gender: student.gender, status: student.status, sick: student.sick, permit: student.permit, absent: student.absent, note: student.note })}><PencilLine size={16} /></Button>
+                          <Button size="icon" variant="danger" aria-label={`Hapus ${student.name}`} onClick={() => void onDelete("student", student.id, student.name)}><Trash2 size={15} /></Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </TableShell>
+          ) : <EmptyState title="Data peserta tidak ditemukan" description="Belum ada peserta didik atau tidak ada data yang sesuai pencarian." action={emptyAction} className="m-5" />
+        ) : null}
+
+        {masterTab === "Pamong/Tutor" ? (
+          filteredStaff.length ? (
+            <StaffMasterTable
+              staff={filteredStaff}
+              currentUserId={currentUserId}
+              onEdit={(item) => onEdit("staff", { id: item.id, name: item.name, nip: item.nip, birthYear: item.birthYear, position: item.position, role: item.role })}
+              onResetPassword={(item) => void onResetStaffPassword(item)}
+              onDelete={(item) => void onDelete("staff", item.id, item.name)}
+              onStatusChange={(userId, isActive) => void onStaffStatusChange(userId, isActive)}
+              onHomeroomAccessChange={(item, open) => void onHomeroomAccessChange(item, open)}
+            />
+          ) : <EmptyState title="Data PTK tidak ditemukan" description="Belum ada PTK atau tidak ada data yang sesuai pencarian." action={emptyAction} className="m-5" />
+        ) : null}
+
+        {masterTab === "Rombel" ? (
+          filteredGroups.length ? (
+            <TableShell>
+              <DataTable stickyLastColumn className="min-w-[980px]">
+                <thead><tr><th>Kode Rombel</th><th>Program</th><th>Tingkat / Kelompok</th><th>Fase</th><th>Wali Kelas Periode Aktif</th><th>Status</th><th>Aksi</th></tr></thead>
+                <tbody>
+                  {filteredGroups.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.code}</strong></td>
+                      <td><ProgramPill program={item.program} /></td>
+                      <td>{item.className}</td>
+                      <td><Badge variant="blue">Fase {item.phase}</Badge></td>
+                      <td>
+                        <SelectInput aria-label={`Wali kelas ${item.code}`} value={item.homeroomUserId ?? ""} onChange={(event) => void onHomeroomChange(item.id, Number(event.target.value))} wrapperClassName="min-w-[230px]">
+                          <option value="" disabled>Belum ditetapkan</option>
+                          {staff.filter((person) => person.isActive || person.id === item.homeroomUserId).map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
+                        </SelectInput>
+                      </td>
+                      <td><StatusBadge status={item.isActive ? "Aktif" : "Tidak aktif"} /></td>
+                      <td><div className="flex items-center gap-1"><Button size="icon" variant="ghost" aria-label={`Edit ${item.code}`} onClick={() => onEdit("classGroup", { id: item.id, code: item.code, program: item.program, className: item.className, phase: item.phase, isActive: item.isActive })}><PencilLine size={16} /></Button><Button size="icon" variant="danger" aria-label={`Hapus ${item.code}`} onClick={() => void onDelete("classGroup", item.id, `rombel ${item.code}`)}><Trash2 size={15} /></Button></div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </TableShell>
+          ) : <EmptyState title="Data rombel tidak ditemukan" description="Belum ada rombel atau tidak ada data yang sesuai pencarian." action={emptyAction} className="m-5" />
+        ) : null}
+
+        {masterTab === "Mata Pelajaran" ? (
+          filteredSubjects.length ? (
+            <TableShell>
+              <DataTable stickyLastColumn>
+                <thead><tr><th>Kode</th><th>Mata Pelajaran / Muatan</th><th>Program</th><th>Fase</th><th>Kelompok</th><th>Status</th><th>Aksi</th></tr></thead>
+                <tbody>
+                  {filteredSubjects.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.code}</strong></td>
+                      <td><strong>{item.name}</strong></td>
+                      <td><ProgramPill program={item.program} /></td>
+                      <td><Badge variant="blue">Fase {item.phase}</Badge></td>
+                      <td>{item.groupName}</td>
+                      <td><StatusBadge status={item.isActive ? "Aktif" : "Tidak aktif"} /></td>
+                      <td><div className="flex items-center gap-1"><Button size="icon" variant="ghost" aria-label={`Edit ${item.name}`} onClick={() => onEdit("subject", { id: item.id, code: item.code, name: item.name, program: item.program, phase: item.phase, groupName: item.groupName, isActive: item.isActive })}><PencilLine size={16} /></Button><Button size="icon" variant="danger" aria-label={`Hapus ${item.name}`} onClick={() => void onDelete("subject", item.id, item.name)}><Trash2 size={15} /></Button></div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </TableShell>
+          ) : <EmptyState title="Data mata pelajaran tidak ditemukan" description="Belum ada mata pelajaran atau tidak ada data yang sesuai pencarian." action={emptyAction} className="m-5" />
+        ) : null}
+
+        {masterTab === "Penugasan" ? (
+          filteredAssignments.length ? (
+            <TableShell>
+              <DataTable stickyLastColumn className="min-w-[1040px]">
+                <thead><tr><th>Pengampu Periode Aktif</th><th>Mata Pelajaran</th><th>Program</th><th>Kelas / Kelompok</th><th>Periode</th><th>Keterangan</th><th>Aksi</th></tr></thead>
+                <tbody>
+                  {filteredAssignments.map((item) => {
+                    const shared = assignmentScopeCounts[`${item.subjectCode}|${item.className}`] > 1;
+                    return (
+                      <tr key={item.id}>
+                        <td>
+                          <SelectInput aria-label={`Pengampu ${item.subject} ${item.className}`} value={item.teacherId} onChange={(event) => void onTeachingAssignmentChange(item.id, Number(event.target.value))} wrapperClassName="min-w-[230px]">
+                            {staff.filter((person) => person.isActive || person.id === item.teacherId).map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
+                          </SelectInput>
+                        </td>
+                        <td>{item.subject}</td>
+                        <td><ProgramPill program={item.program} /></td>
+                        <td>{item.className}</td>
+                        <td>{item.academicYear} - S{item.semester}</td>
+                        <td><StatusBadge status={shared ? "Dua pengampu" : "Aktif"} /></td>
+                        <td><div className="flex items-center gap-1"><Button size="icon" variant="ghost" aria-label={`Edit penugasan ${item.subject}`} onClick={() => onEdit("assignment", { id: item.id, userId: item.teacherId, subjectId: item.subjectId, className: item.className })}><PencilLine size={16} /></Button><Button size="icon" variant="danger" aria-label={`Hapus penugasan ${item.subject}`} onClick={() => void onDelete("assignment", item.id, `penugasan ${item.subject} ${item.className}`)}><Trash2 size={15} /></Button></div></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
+            </TableShell>
+          ) : <EmptyState title="Data penugasan tidak ditemukan" description="Belum ada penugasan atau tidak ada data yang sesuai pencarian." action={emptyAction} className="m-5" />
+        ) : null}
+      </Card>
+
+      {masterTab === "Peserta Didik" ? (
+        <Notice icon={<FileSpreadsheet size={20} />} title={`Format impor peserta didik untuk ${academicYear} - Semester ${semester}`}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span>Kolom: NISN, Nama, Program, Kelas, Jenis Kelamin. Pemisah koma atau titik koma didukung.</span>
+            <Button size="sm" variant="ghost" onClick={() => onToast("Template CSV akan disiapkan.")}><Download size={16} /> Unduh template</Button>
+          </div>
+        </Notice>
+      ) : (
+        <Notice icon={<ShieldCheck size={20} />} title="Data master terpisah menurut periode">
+          Periode ini memuat {staff.length} PTK, {classGroups.length} rombel, {subjects.length} mata pelajaran atau muatan, dan {assignments.length} penugasan. Wali kelas dan pengampu dapat diubah tanpa mengubah data tahun sebelumnya.
+        </Notice>
+      )}
+    </Stack>
+  );
+}
+
+
+
+

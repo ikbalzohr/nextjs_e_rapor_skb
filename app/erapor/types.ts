@@ -1,0 +1,131 @@
+﻿export type ViewId =
+  | "dashboard"
+  | "master"
+  | "curriculum"
+  | "grades"
+  | "homeroom"
+  | "attendance"
+  | "reports"
+  | "settings";
+
+export type Program = "Paket A" | "Paket B" | "Paket C";
+export type AppRole = "admin" | "teacher" | "homeroom";
+
+export type Student = {
+  id: number;
+  nisn: string;
+  name: string;
+  program: Program;
+  className: string;
+  rombelId?: string;
+  phase: string;
+  gender: "L" | "P";
+  status: "Aktif" | "Perlu dilengkapi";
+  scores: number[];
+  scoreMap?: Record<string, number>;
+  sick: number;
+  permit: number;
+  absent: number;
+  note: string;
+  electiveSubjectCodes?: string[];
+  extracurricular?: Array<{ name: string; predicate: string; description: string }>;
+};
+
+export type AtpObjectiveRecord = {
+  id: string;
+  objectiveOrder: number;
+  code: string;
+  description: string;
+  jp: number;
+};
+
+export type AtpModuleRecord = {
+  phase: "A" | "B" | "C" | "D" | "E" | "F";
+  subject: string;
+  subjectCode: string;
+  grade: string;
+  semester: "Ganjil" | "Genap";
+  moduleId: string;
+  moduleOrder: number;
+  moduleTitle: string;
+  sourceFolder: string;
+  sourceUrl: string;
+  objectives: AtpObjectiveRecord[];
+};
+
+export type CurrentUser = {
+  id: number;
+  username: string;
+  name: string;
+  email: string;
+  role: AppRole;
+  roleLabel: string;
+};
+
+export type MasterTab = "Peserta Didik" | "Pamong/Tutor" | "Rombel" | "Mata Pelajaran" | "Penugasan";
+export type MasterEditorKind = "student" | "staff" | "classGroup" | "subject" | "assignment";
+export type MasterEditor = {
+  kind: MasterEditorKind;
+  data: Record<string, string | number | boolean | undefined>;
+};
+
+export type ClassGroupRecord = {
+  id: number;
+  code: string;
+  program: Program;
+  className: string;
+  phase: string;
+  isActive: boolean;
+  homeroomUserId: number | null;
+  homeroomTeacher: string;
+};
+
+export type SubjectRecord = {
+  id: number;
+  code: string;
+  name: string;
+  program: Program;
+  phase: string;
+  groupName: string;
+  isActive: boolean;
+};
+
+export type AssignmentRecord = {
+  id: number;
+  teacher: string;
+  teacherId: number;
+  subject: string;
+  subjectCode: string;
+  subjectId: number;
+  program: Program;
+  className: string;
+  academicYear: string;
+  semester: number;
+};
+
+export type SchoolSettingsRecord = {
+  schoolName: string;
+  npsn: string;
+  address: string;
+  principalName: string;
+  principalNip: string;
+  academicYear: string;
+  semester: number;
+  reportDate: string;
+  reportPlace: string;
+};
+
+export type ReportLockState = {
+  locked: boolean;
+  lockedBy: string;
+  lockedAt: string;
+  note: string;
+};
+
+export type ScoreDraft = {
+  studentId: number;
+  subjectCode: string;
+  objectiveOrder: number;
+  tpId: string;
+  score: number;
+};

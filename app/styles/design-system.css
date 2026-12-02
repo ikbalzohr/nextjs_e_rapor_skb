@@ -1,0 +1,72 @@
+﻿@reference "../globals.css";
+
+:root {
+  --ds-ink: #000814;
+  --ds-navy: #001D3D;
+  --ds-blue: #003566;
+  --ds-gold: #FFC300;
+  --ds-accent: #FFD60A;
+  --ds-bg: #F6F7F9;
+  --ds-surface: #FFFFFF;
+  --ds-surface-muted: #EEF3F8;
+  --ds-border: #D8DEE6;
+  --ds-muted: #5D6878;
+  --ds-muted-2: #6B7280;
+  --ds-success: #187A57;
+  --ds-danger: #C94A57;
+}
+
+body {
+  @apply bg-app-bg text-app-ink font-sans antialiased;
+  font-family: var(--font-roboto), Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  font-feature-settings: "kern" 1, "liga" 1, "clig" 1, "calt" 1;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-roboto-serif), Georgia, "Times New Roman", serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-roboto), Arial, Helvetica, sans-serif;
+}
+
+::selection {
+  background: var(--ds-accent);
+  color: var(--ds-ink);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+/* The printed report is intentionally excluded from screen typography changes. */
+.report-book,
+.report-book * {
+  font-family: Arial, Helvetica, sans-serif;
+  letter-spacing: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

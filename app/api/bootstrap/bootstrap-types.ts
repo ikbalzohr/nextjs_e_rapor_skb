@@ -1,0 +1,95 @@
+﻿import type { AppRole, AuthSession } from "../../../db/auth";
+import type { DriveBootstrapData, SheetRow } from "../../../db/database";
+import type { Gender, Period, Program, StudentStatus } from "./bootstrap-mapper";
+
+export type IncomingStudent = {
+  id?: number;
+  nisn: string;
+  name: string;
+  program: Program;
+  className: string;
+  rombelId?: string;
+  phase: string;
+  gender: Gender;
+  status: StudentStatus;
+  sick?: number;
+  permit?: number;
+  absent?: number;
+  note?: string;
+  scores?: number[];
+  electiveSubjectCodes?: string[];
+};
+
+export type IncomingScore = {
+  studentId: number;
+  subjectCode: string;
+  objectiveOrder: number;
+  tpId: string;
+  score: number;
+};
+
+export type BootstrapAction =
+  | "import"
+  | "sync"
+  | "attendance"
+  | "score"
+  | "scores"
+  | "settings"
+  | "staffPeriod"
+  | "homeroomAccess"
+  | "homeroom"
+  | "teachingAssignment"
+  | "studentElectives"
+  | "upsertStaff"
+  | "resetStaffPassword"
+  | "deleteStaff"
+  | "deleteStudent"
+  | "upsertClassGroup"
+  | "deleteClassGroup"
+  | "upsertSubject"
+  | "deleteSubject"
+  | "upsertAssignment"
+  | "deleteAssignment"
+  | "reportLock";
+
+export type BootstrapBody = {
+  action?: BootstrapAction;
+  students?: IncomingStudent[];
+  student?: IncomingStudent;
+  studentId?: number;
+  scoreIndex?: number;
+  subjectCode?: string;
+  objectiveOrder?: number;
+  tpId?: string;
+  score?: number;
+  scoreItems?: IncomingScore[];
+  electiveSubjectCodes?: string[];
+  classGroupId?: number;
+  userId?: number;
+  assignmentId?: number;
+  isActive?: boolean;
+  homeroomAccessOpen?: boolean;
+  reportLocked?: boolean;
+  reportLockNote?: string;
+  staff?: { id?: number; name: string; nip?: string; birthYear?: string; position: string; role: AppRole; username?: string };
+  classGroup?: { id?: number; code: string; program: Program; className: string; phase: string; isActive?: boolean };
+  subject?: { id?: number; code: string; name: string; program: Program; phase: string; groupName: string; isActive?: boolean };
+  assignment?: { id?: number; userId: number; subjectId: number; className: string };
+  settings?: {
+    schoolName?: string;
+    npsn?: string;
+    address?: string;
+    principalName?: string;
+    principalNip?: string;
+    reportDate?: string;
+    reportPlace?: string;
+  };
+};
+
+export type BootstrapServiceContext = {
+  session: AuthSession;
+  period: Period;
+  currentPeriodId: string;
+  operationContext: SheetRow;
+  data?: DriveBootstrapData;
+};

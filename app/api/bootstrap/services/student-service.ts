@@ -1,0 +1,140 @@
+﻿import {
+  booleanValue,
+  driveUpsert,
+  numericId,
+  text,
+  type DriveOperation,
+} from "../../../../db/database";
+import { rowId, runOperations, upsertStudentOperations } from "../bootstrap-shared";
+import type { BootstrapBody, BootstrapServiceContext } from "../bootstrap-types";
+
+export async function handleStudentAction(
+  body: BootstrapBody,
+  context: BootstrapServiceContext,
+): Promise<Response | null> {
+  const { session, currentPeriodId, operationContext, data } = context;
+  if (!data) throw new Error("Data bootstrap belum dimuat untuk operasi peserta didik.");
+
+  if (body.action === "studentElectives") {
+    if (!body.studentId || !Array.isArray(body.electiveSubjectCodes)) {
+      return Response.json({ error: "Pilihan mata pelajaran tidak lengkap." }, { status: 400 });
+    }
+    if (session.role !== "admin" && session.role !== "homeroom") {
+      return Response.json({ error: "Pilihan mata pelajaran hanya dapat diatur admin atau wali kelas." }, { status: 403 });
+    }
+
+    const participantId = rowId(data.PESERTA_DIDIK ?? [], "peserta_id", body.studentId);
+    const periodStudent = (data.PESERTA_PERIODE ?? []).find((row) => text(row.peserta_id) === participantId);
+    if (!participantId || !periodStudent) {
+      return Response.json({ error: "Peserta didik tidak ditemukan pada periode ini." }, { status: 404 });
+    }
+    if (text(periodStudent.program) !== "Paket C" || text(periodStudent.fase) !== "F") {
+      return Response.json({ error: "Mata pelajaran pilihan hanya berlaku untuk Paket C Fase F." }, { status: 400 });
+    }
+
+    const allowedCodes = new Set([
+      "C-ANT", "C-BARB", "C-BINDL", "C-BINGL", "C-BJPG", "C-BJRM", "C-BKOR", "C-BMAN", "C-BPRC",
+      "C-BIO", "C-EKO", "C-FIS", "C-GEO", "C-INF", "C-KIM", "C-MTKL", "C-SEJMIN", "C-SOS",
+    ]);
+    const selectedCodes = Array.from(new Set(
+      body.electiveSubjectCodes.map((code) => text(code).trim()).filter((code) => allowedCodes.has(code)),
+    ));
+    if (selectedCodes.length < 4 || selectedCodes.length > 5) {
+      return Response.json({ error: "Paket C Fase F wajib memilih 4 sampai 5 mata pelajaran pilihan." }, { status: 400 });
+    }
+
+    if (session.role === "homeroom") {
+      const ownedRombels = new Set(
+        (data.WALI_KELAS ?? [])
+          .filter((row) => numericId(row.ptk_id) === session.userId && booleanValue(row.aktif))
+          .map((row) => text(row.rombel_id)),
+      );
+      const studentRombel = text(periodStudent.rombel_id);
+      const hasOwnedFallbackScope = (data.ROMBEL ?? []).some((row) =>
+        ownedRombels.has(text(row.rombel_id))
+          && text(row.program) === text(periodStudent.program)
+          && text(row.kelas_kelompok) === text(periodStudent.kelas_kelompok),
+      );
+      if (studentRombel ? !ownedRombels.has(studentRombel) : !hasOwnedFallbackScope) {
+        return Response.json({ error: "Peserta didik berada di luar rombel wali kelas." }, { status: 403 });
+      }
+    }
+
+    await driveUpsert("PESERTA_PERIODE", {
+      ...periodStudent,
+      periode_id: currentPeriodId,
+      peserta_id: participantId,
+      mapel_pilihan: selectedCodes.join(","),
+      diubah_pada: new Date().toISOString(),
+    }, ["periode_id", "peserta_id"], operationContext);
+    return Response.json({ ok: true, saved: selectedCodes.length });
+  }
+
+  if (body.action === "deleteStudent") {
+    const participantId = body.studentId ? rowId(data.PESERTA_DIDIK ?? [], "peserta_id", body.studentId) : "";
+    if (!participantId) return Response.json({ error: "Peserta didik tidak ditemukan." }, { status: 400 });
+    const operations: DriveOperation[] = [
+      ...(data.NILAI ?? []).filter((row) => text(row.peserta_id) === participantId).map((row) => ({
+        action: "delete" as const,
+        table: "NILAI" as const,
+        where: { nilai_id: row.nilai_id },
+      })),
+      ...(data.KEHADIRAN_CATATAN ?? []).filter((row) => text(row.peserta_id) === participantId).map((row) => ({
+        action: "delete" as const,
+        table: "KEHADIRAN_CATATAN" as const,
+        where: { kehadiran_id: row.kehadiran_id },
+      })),
+      ...(data.PESERTA_PERIODE ?? []).filter((row) => text(row.peserta_id) === participantId).map((row) => ({
+        action: "delete" as const,
+        table: "PESERTA_PERIODE" as const,
+        where: { peserta_periode_id: row.peserta_periode_id },
+      })),
+    ];
+    await runOperations(operations, operationContext);
+    return Response.json({ ok: true });
+  }
+
+  const incoming = body.students ?? (body.student ? [body.student] : []);
+  if (!incoming.length) return null;
+
+  if (body.action === "attendance") {
+    if (session.role !== "homeroom" && session.role !== "admin") {
+      return Response.json({ error: "Akses kehadiran tidak tersedia." }, { status: 403 });
+    }
+    if (session.role === "homeroom") {
+      const ownedRombels = new Set(
+        (data.WALI_KELAS ?? [])
+          .filter((row) => numericId(row.ptk_id) === session.userId && booleanValue(row.aktif))
+          .map((row) => text(row.rombel_id)),
+      );
+      const ownedScopes = new Set(
+        (data.ROMBEL ?? [])
+          .filter((row) => ownedRombels.has(text(row.rombel_id)))
+          .map((row) => text(row.program) + "|" + text(row.kelas_kelompok)),
+      );
+      const hasUnauthorizedStudent = incoming.some((item) => {
+        const participantId = item.id
+          ? rowId(data.PESERTA_DIDIK ?? [], "peserta_id", item.id)
+          : text((data.PESERTA_DIDIK ?? []).find((row) => text(row.nisn) === item.nisn)?.peserta_id);
+        const periodStudent = (data.PESERTA_PERIODE ?? []).find((row) => text(row.peserta_id) === participantId);
+        if (!periodStudent) return true;
+        const studentRombel = item.rombelId || text(periodStudent.rombel_id);
+        if (studentRombel) return !ownedRombels.has(studentRombel);
+        return !ownedScopes.has(item.program + "|" + item.className);
+      });
+      if (hasUnauthorizedStudent) {
+        return Response.json({ error: "Ada data di luar rombel wali kelas." }, { status: 403 });
+      }
+    }
+  } else if (session.role !== "admin") {
+    return Response.json({ error: "Perubahan data master hanya dapat dilakukan administrator." }, { status: 403 });
+  }
+
+  const operations: DriveOperation[] = [];
+  for (const student of incoming) {
+    const result = upsertStudentOperations(student, data, currentPeriodId);
+    operations.push(...result.operations);
+  }
+  await runOperations(operations, operationContext);
+  return Response.json({ ok: true, saved: incoming.length });
+}

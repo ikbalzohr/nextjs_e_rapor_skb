@@ -1,0 +1,264 @@
+﻿"use client";
+
+import {
+  BookOpenCheck,
+  Check,
+  CircleAlert,
+  FileSpreadsheet,
+  LockKeyhole,
+  RefreshCw,
+  Users,
+} from "lucide-react";
+import { average } from "../assignment-utils";
+import { StatusBadge } from "../status-ui";
+import { SCORE_MASTERY_THRESHOLD } from "../static-data";
+import { Badge, Button, Card, EmptyState, cn } from "../../components/ui/primitives";
+import { Field, SelectInput, TextInput } from "../../components/ui/controls";
+import { Notice, PageHeader, Stack } from "../../components/ui/surfaces";
+import { DataTable, TableShell } from "../../components/ui/table";
+import type { AppRole, AtpModuleRecord, AtpObjectiveRecord, Program, Student } from "../types";
+
+type SubjectOption = { code: string; name: string };
+
+type Props = {
+  pendingScoreCount: number;
+  savingScores: boolean;
+  scoreSaveStatus: "saved" | "dirty" | "error";
+  effectiveProgram: Program;
+  programOptions: Program[];
+  effectivePhase: string;
+  phaseOptions: string[];
+  effectiveGrade: string;
+  gradeOptions: string[];
+  effectiveSubjectCode: string;
+  subjectOptions: SubjectOption[];
+  semesterLabel: "Ganjil" | "Genap";
+  activeModule: AtpModuleRecord | undefined;
+  moduleOptions: AtpModuleRecord[];
+  activeSubjectName: string;
+  programStudents: Student[];
+  programAverage: number;
+  currentUserRole: AppRole;
+  canInputActiveScope: boolean;
+  reportLocked: boolean;
+  activeObjectives: AtpObjectiveRecord[];
+  scoresForModule: (student: Student) => number[];
+  onProgramChange: (program: Program) => void;
+  onPhaseChange: (phase: string) => void;
+  onGradeChange: (grade: string) => void;
+  onSubjectChange: (subjectCode: string) => void;
+  onModuleChange: (moduleId: string) => void;
+  onScoreChange: (studentId: number, objective: AtpObjectiveRecord, value: number) => void;
+  onSaveScores: () => void | Promise<unknown>;
+};
+
+export default function GradesView({
+  pendingScoreCount,
+  savingScores,
+  scoreSaveStatus,
+  effectiveProgram,
+  programOptions,
+  effectivePhase,
+  phaseOptions,
+  effectiveGrade,
+  gradeOptions,
+  effectiveSubjectCode,
+  subjectOptions,
+  semesterLabel,
+  activeModule,
+  moduleOptions,
+  activeSubjectName,
+  programStudents,
+  programAverage,
+  currentUserRole,
+  canInputActiveScope,
+  reportLocked,
+  activeObjectives,
+  scoresForModule,
+  onProgramChange,
+  onPhaseChange,
+  onGradeChange,
+  onSubjectChange,
+  onModuleChange,
+  onScoreChange,
+  onSaveScores,
+}: Props) {
+  const saveLabel = savingScores
+    ? "Menyimpan..."
+    : scoreSaveStatus === "error"
+      ? "Penyimpanan gagal - coba lagi"
+      : pendingScoreCount
+        ? `${pendingScoreCount} perubahan belum disimpan`
+        : "Semua nilai tersimpan";
+
+  return (
+    <Stack className={cn(Boolean(pendingScoreCount || savingScores || scoreSaveStatus === "error") && "pb-24")}>
+      <PageHeader
+        eyebrow="PAMONG / TUTOR"
+        title="Input nilai per tujuan pembelajaran"
+        description="Nilai akhir dan deskripsi capaian dihitung dari TP yang benar-benar dinilai. Nilai 0 tidak masuk perhitungan rata-rata."
+        actions={(
+          <Badge variant={scoreSaveStatus === "error" ? "danger" : pendingScoreCount ? "warning" : "success"}>
+            {savingScores ? <RefreshCw size={14} /> : scoreSaveStatus === "error" ? <CircleAlert size={14} /> : pendingScoreCount ? <FileSpreadsheet size={14} /> : <Check size={14} />}
+            {saveLabel}
+          </Badge>
+        )}
+      />
+
+      <Card className="grid gap-4 p-5 md:grid-cols-2 xl:grid-cols-3">
+        <Field label="Program">
+          <SelectInput value={effectiveProgram} onChange={(event) => onProgramChange(event.target.value as Program)}>
+            {programOptions.map((item) => <option key={item}>{item}</option>)}
+          </SelectInput>
+        </Field>
+        <Field label="Fase">
+          <SelectInput value={effectivePhase} onChange={(event) => onPhaseChange(event.target.value)}>
+            {phaseOptions.map((item) => <option key={item}>{item}</option>)}
+          </SelectInput>
+        </Field>
+        <Field label="Tingkat / Kelas">
+          <SelectInput id="grade-scope-select" value={effectiveGrade} onChange={(event) => onGradeChange(event.target.value)}>
+            {gradeOptions.map((item) => <option key={item}>{item}</option>)}
+          </SelectInput>
+        </Field>
+        <Field label="Mata pelajaran">
+          <SelectInput value={effectiveSubjectCode} onChange={(event) => onSubjectChange(event.target.value)}>
+            {subjectOptions.map((item) => <option value={item.code} key={item.code}>{item.name}</option>)}
+          </SelectInput>
+        </Field>
+        <Field label="Semester - mengikuti periode aktif">
+          <SelectInput value={semesterLabel} disabled icon={<LockKeyhole size={14} />}>
+            <option>Ganjil</option><option>Genap</option>
+          </SelectInput>
+        </Field>
+        <Field label="Bab / Unit ATP">
+          <SelectInput value={activeModule?.moduleId ?? ""} onChange={(event) => onModuleChange(event.target.value)}>
+            {moduleOptions.map((item) => <option value={item.moduleId} key={`${item.subjectCode}-${item.grade}-${item.moduleId}`}>{item.moduleOrder}. {item.moduleTitle}</option>)}
+          </SelectInput>
+        </Field>
+      </Card>
+
+      {reportLocked ? (
+        <Notice icon={<LockKeyhole size={17} />} tone="gold" title="Periode rapor terkunci">
+          Nilai dapat dilihat, tetapi tidak dapat diubah sampai administrator membuka kunci.
+        </Notice>
+      ) : null}
+
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-4 border-b border-app-border px-5 py-4 md:flex-row md:items-center md:justify-between md:px-6">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 place-items-center rounded-xl bg-app-blue/10 text-app-blue"><BookOpenCheck size={20} /></span>
+            <div>
+              <h3 className="font-serif text-lg font-semibold tracking-[-0.025em] text-app-ink">{activeSubjectName}</h3>
+              <p className="mt-1 text-[12px] text-app-muted">{effectiveProgram} - Fase {effectivePhase} / Kelas {effectiveGrade} - {activeModule ? `${activeModule.moduleOrder}. ${activeModule.moduleTitle}` : "TP umum"}</p>
+            </div>
+          </div>
+          <div className="flex gap-4 text-right">
+            <span className="text-[11px] text-app-muted"><b className="block font-serif text-lg text-app-ink">{programStudents.length}</b>warga belajar</span>
+            <span className="text-[11px] text-app-muted"><b className="block font-serif text-lg text-app-ink">{programAverage || "-"}</b>rerata</span>
+          </div>
+        </div>
+
+        {currentUserRole === "teacher" && !canInputActiveScope ? (
+          <EmptyState
+            icon={<LockKeyhole size={22} />}
+            title="Mapel tidak termasuk penugasan"
+            description="Akun ini tidak dapat membuka atau menyimpan nilai pada kombinasi program, kelas, dan mata pelajaran tersebut."
+            className="m-5"
+          />
+        ) : null}
+
+        {activeObjectives.length ? (
+          <div className="grid gap-3 border-b border-app-border bg-app-surface-muted/35 p-4 md:grid-cols-2">
+            {activeObjectives.map((objective) => (
+              <div className="rounded-xl border border-app-border bg-white px-3 py-3" key={objective.id}>
+                <span className="text-[11px] font-bold tracking-[0.06em] text-app-blue">{objective.code}{objective.jp ? ` - ${objective.jp} JP` : ""}</span>
+                <p className="mt-1.5 text-[11.5px] leading-5 text-app-muted">{objective.description}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {canInputActiveScope && programStudents.length ? (
+          <TableShell>
+            <DataTable className="min-w-[860px]">
+              <thead>
+                <tr>
+                  <th>Warga belajar</th>
+                  {activeObjectives.map((objective) => <th key={objective.id}>{objective.code}</th>)}
+                  <th>Nilai akhir</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {programStudents.map((student) => {
+                  const moduleScores = scoresForModule(student);
+                  const assessedCount = moduleScores.filter((score) => score > 0).length;
+                  const finalScore = average(moduleScores);
+                  return (
+                    <tr key={student.id}>
+                      <td>
+                        <div className="flex min-w-[210px] items-center gap-3">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-app-blue/10 text-[11px] font-bold text-app-blue">{student.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span>
+                          <div><strong className="block">{student.name}</strong><small className="mt-1 block text-[11px] text-app-muted">{student.nisn}</small></div>
+                        </div>
+                      </td>
+                      {activeObjectives.map((objective, index) => {
+                        const score = moduleScores[index] ?? 0;
+                        return (
+                          <td key={objective.id}>
+                            <TextInput
+                              aria-label={`Nilai ${objective.code} ${student.name}`}
+                              className={cn("w-[70px] text-center font-semibold", score > 0 && score < SCORE_MASTERY_THRESHOLD && "border-app-danger/45 text-app-danger")}
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="1"
+                              value={score > 0 ? score : ""}
+                              disabled={savingScores || !canInputActiveScope || reportLocked}
+                              onChange={(event) => onScoreChange(student.id, objective, Number(event.target.value))}
+                            />
+                          </td>
+                        );
+                      })}
+                      <td><strong className="font-serif text-base text-app-ink">{finalScore || "-"}</strong></td>
+                      <td><StatusBadge status={assessedCount === activeObjectives.length && assessedCount > 0 ? "Lengkap" : assessedCount > 0 ? "Berjalan" : "Belum mulai"} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </DataTable>
+          </TableShell>
+        ) : null}
+
+        {!programStudents.length ? (
+          <EmptyState icon={<Users size={22} />} title="Belum ada warga belajar pada kelas ini" description={currentUserRole === "teacher" ? "Pilih kelas lain atau hubungi Administrator untuk melengkapi data peserta didik pada penugasan ini." : "Pilih kelas lain atau lengkapi data peserta didik melalui menu Data Master."} action={<Button onClick={() => document.getElementById("grade-scope-select")?.focus()}>Pilih kelas lain</Button>} className="m-5" />
+        ) : null}
+
+        <div className="flex items-start gap-2 border-t border-app-border px-5 py-4 text-[11.5px] leading-5 text-app-muted md:px-6">
+          <CircleAlert size={16} className="mt-0.5 shrink-0" />
+          Isi 0 untuk TP yang belum dinilai atau tidak diajarkan. Nilai 0 tidak dihitung dalam nilai akhir maupun rata-rata kelas.
+        </div>
+      </Card>
+
+      {(pendingScoreCount > 0 || savingScores || scoreSaveStatus === "error") ? (
+        <div className="fixed bottom-4 left-1/2 z-40 flex w-[min(92vw,620px)] -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-app-border bg-white p-3 shadow-[0_16px_48px_rgba(0,8,20,.18)]" role="status" aria-live="polite">
+          <span className="text-[12px] font-medium text-app-muted">{scoreSaveStatus === "error" ? "Nilai belum tersimpan" : savingScores ? "Sedang menyimpan" : `${pendingScoreCount} perubahan`}</span>
+          <Button variant="primary" onClick={() => void onSaveScores()} disabled={savingScores || !pendingScoreCount || !canInputActiveScope || reportLocked}>
+            {savingScores ? <RefreshCw size={17} /> : <Check size={17} />}
+            {savingScores ? "Menyimpan nilai..." : pendingScoreCount ? `Simpan Nilai (${pendingScoreCount})` : "Nilai sudah tersimpan"}
+          </Button>
+        </div>
+      ) : null}
+    </Stack>
+  );
+}
+
+
+
+
+
+
+
+
+

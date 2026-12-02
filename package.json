@@ -1,0 +1,53 @@
+{
+  "name": "e-rapor-skb-buol",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint . --ignore-pattern .next",
+    "migrate:supabase": "node --env-file=.env.local scripts/migrate-drive-to-supabase.mjs",
+    "migrate:password-hashes": "node --env-file=.env.local scripts/migrate-password-hashes.mjs",
+    "verify:supabase": "node --env-file=.env.local scripts/verify-supabase.mjs",
+    "test:regression": "node scripts/regression-http.mjs",
+    "test:auth-regression": "node --env-file=.env.local scripts/regression-authenticated.mjs",
+    "test:persistence-regression": "node --env-file=.env.local scripts/regression-persistence.mjs",
+    "test:ui-regression": "node --env-file=.env.local scripts/regression-ui.mjs",
+    "backup:supabase": "node --env-file=.env.local scripts/backup-supabase.mjs",
+    "test:restore-regression": "node --env-file=.env.local scripts/regression-restore.mjs",
+    "preflight:production": "node --env-file=.env.local scripts/preflight-production.mjs",
+    "verify:production": "node --env-file=.env.local scripts/verify-production.mjs",
+    "supabase:cli:check": "node --env-file=.env.supabase-cli.local scripts/supabase-cli.mjs check",
+    "supabase:cli:projects": "node --env-file=.env.supabase-cli.local scripts/supabase-cli.mjs projects",
+    "supabase:cli:link": "node --env-file=.env.supabase-cli.local scripts/supabase-cli.mjs link",
+    "supabase:cli:migrations": "node --env-file=.env.supabase-cli.local scripts/supabase-cli.mjs migrations",
+    "supabase:cli:dry-run": "node --env-file=.env.supabase-cli.local scripts/supabase-cli.mjs dry-run",
+    "supabase:cli:repair-initial": "node --env-file=.env.supabase-cli.local scripts/supabase-cli.mjs repair-initial",
+    "supabase:cli:push": "node --env-file=.env.supabase-cli.local scripts/supabase-cli.mjs push",
+    "supabase:advisors": "node --env-file=.env.supabase-cli.local scripts/supabase-advisors.mjs",
+    "verify:all": "npm run lint && npm run build && npm run verify:supabase && npm run preflight:production && npm run verify:production"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "next": "16.3.6",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.2.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.3.6",
+    "playwright-core": "^1.63.0",
+    "tailwindcss": "4.2.1",
+    "typescript": "5.9.3"
+  },
+  "type": "module",
+  "displayName": "E-Rapor SKB Buol"
+}
