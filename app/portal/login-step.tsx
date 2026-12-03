@@ -2,15 +2,18 @@
 
 import { ArrowLeft, BookOpenCheck, LockKeyhole, LogIn, ShieldCheck, UserRoundCheck } from "lucide-react";
 import type { FormEvent } from "react";
-import { Button, Card, cn } from "../components/ui/primitives";
+import { Button, Card } from "../components/ui/primitives";
 import { Field, SelectInput, TextInput } from "../components/ui/controls";
 import type { AppRole, LoginAccount, Period } from "./types";
 
-const roles = [
-  { id: "admin" as const, label: "Administrator", detail: "Kelola seluruh data master dan pengaturan", icon: ShieldCheck },
-  { id: "teacher" as const, label: "Pamong / Tutor", detail: "Isi nilai mapel sesuai penugasan", icon: BookOpenCheck },
-  { id: "homeroom" as const, label: "Wali Kelas", detail: "Rekap, catatan, kehadiran dan rapor", icon: UserRoundCheck },
-];
+// Tampilan saja, bukan pemilih peran: peran sudah dipilih pada langkah
+// sebelumnya ("Masuk sebagai siapa?") dan tidak bisa diganti dari sini.
+// Untuk ganti peran, pakai tombol "Ganti peran" / "Ganti periode" (onBack).
+const roleInfo: Record<AppRole, { label: string; detail: string; icon: typeof ShieldCheck }> = {
+  admin: { label: "Administrator", detail: "Kelola seluruh data master dan pengaturan", icon: ShieldCheck },
+  teacher: { label: "Pamong / Tutor", detail: "Isi nilai mapel sesuai penugasan", icon: BookOpenCheck },
+  homeroom: { label: "Wali Kelas", detail: "Rekap, catatan, kehadiran dan rapor", icon: UserRoundCheck },
+};
 
 type Props = {
   // null untuk admin: admin tidak memilih periode saat login.
@@ -25,7 +28,6 @@ type Props = {
   error: string;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
   onBack: () => void;
-  onRoleChange: (role: AppRole) => void;
   onUsernameChange: (username: string) => void;
   onPasswordChange: (password: string) => void;
 };
@@ -42,10 +44,11 @@ export default function LoginStep({
   error,
   onSubmit,
   onBack,
-  onRoleChange,
   onUsernameChange,
   onPasswordChange,
 }: Props) {
+  const selectedRole = roleInfo[role];
+  const RoleIcon = selectedRole.icon;
   return (
     <Card className="w-full max-w-[545px] p-6 shadow-[0_24px_70px_rgba(0,8,20,.11)] sm:p-8">
       <form onSubmit={onSubmit}>
@@ -78,27 +81,15 @@ export default function LoginStep({
           </div>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-3">
-          {roles.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                type="button"
-                className={cn(
-                  "rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent",
-                  role === item.id
-                    ? "border-app-accent bg-app-accent-soft"
-                    : "border-app-border bg-white hover:border-app-gold",
-                )}
-                onClick={() => onRoleChange(item.id)}
-                key={item.id}
-              >
-                <Icon className={role === item.id ? "text-app-navy" : "text-app-muted"} size={18} />
-                <strong className="mt-2 block text-[12px] font-semibold text-app-ink">{item.label}</strong>
-                <small className="mt-1 block text-[11px] leading-4 text-app-muted">{item.detail}</small>
-              </button>
-            );
-          })}
+        <div className="mb-6 flex items-center gap-3 rounded-xl border border-app-border bg-app-surface-muted px-3 py-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-app-accent-soft text-app-navy">
+            <RoleIcon size={18} />
+          </span>
+          <div className="min-w-0">
+            <span className="block text-[10px] font-bold tracking-[0.1em] text-app-muted">MASUK SEBAGAI</span>
+            <strong className="block text-[13px] font-semibold text-app-ink">{selectedRole.label}</strong>
+            <small className="block text-[11px] leading-4 text-app-muted">{selectedRole.detail}</small>
+          </div>
         </div>
 
         <div className="mt-5 space-y-4">

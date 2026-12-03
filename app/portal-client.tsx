@@ -369,7 +369,6 @@ export default function PortalClient() {
             error={error}
             onSubmit={submitLogin}
             onBack={() => { setError(""); setStep(role === "admin" ? "role" : "period"); }}
-            onRoleChange={changeRole}
             onUsernameChange={setUsername}
             onPasswordChange={setPassword}
           />
