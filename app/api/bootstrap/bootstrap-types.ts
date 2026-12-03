@@ -54,6 +54,11 @@ export type BootstrapAction =
 
 export type BootstrapBody = {
   action?: BootstrapAction;
+  // Periode kerja yang diminta klien. Server memvalidasinya lewat
+  // resolveEffectivePeriod: admin boleh memakai periode apa pun yang
+  // didukung, teacher/homeroom wajib memakai periode sesi.
+  academicYear?: string;
+  semester?: number;
   students?: IncomingStudent[];
   student?: IncomingStudent;
   studentId?: number;

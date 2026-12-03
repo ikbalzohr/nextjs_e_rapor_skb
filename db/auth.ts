@@ -8,9 +8,12 @@ export type AuthSession = {
   name: string;
   email: string;
   nip?: string;
-  academicYear: string;
-  semester: number;
+  // Admin bersifat global: tidak terikat satu periode, jadi periode sesi null.
+  // Teacher / homeroom tetap terikat satu periode (scope "period").
+  academicYear: string | null;
+  semester: number | null;
   role: AppRole;
+  scope: "global" | "period";
 };
 
 const SESSION_COOKIE = "erapor_session";
@@ -128,12 +131,13 @@ type SessionUser = Pick<AuthSession, "userId" | "username" | "name" | "email" | 
 
 export type PasswordChangeSession = SessionUser & Pick<AuthSession, "academicYear" | "semester" | "role">;
 
-export async function createSession(user: SessionUser, academicYear: string, semester: number, role: AppRole) {
+export async function createSession(user: SessionUser, academicYear: string | null, semester: number | null, role: AppRole) {
   const payload = base64Url(JSON.stringify({
     ...user,
     academicYear,
     semester,
     role,
+    scope: role === "admin" ? "global" : "period",
     expiresAt: Date.now() + 8 * 60 * 60 * 1000,
   }));
   const token = `${payload}.${await sign(payload)}`;
@@ -142,17 +146,61 @@ export async function createSession(user: SessionUser, academicYear: string, sem
   };
 }
 
-export async function createPasswordChangeSession(user: SessionUser, academicYear: string, semester: number, role: AppRole) {
+export async function createPasswordChangeSession(user: SessionUser, academicYear: string | null, semester: number | null, role: AppRole) {
   const payload = base64Url(JSON.stringify({
     ...user,
     academicYear,
     semester,
     role,
+    scope: role === "admin" ? "global" : "period",
     expiresAt: Date.now() + 15 * 60 * 1000,
   }));
   const token = `${payload}.${await sign(payload)}`;
   return {
     cookie: `${PASSWORD_CHANGE_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${15 * 60}`,
+  };
+}
+
+// Bentuk minimal payload sesi yang ditandatangani. Dipakai bersama oleh sesi
+// login dan sesi ganti kata sandi (yang terakhir tidak membawa scope).
+type SessionPayload = {
+  userId: number;
+  username: string;
+  name: string;
+  email: string;
+  nip?: string;
+  academicYear: string | null;
+  semester: number | null;
+  role: AppRole;
+  expiresAt: number;
+};
+
+function isValidSessionRow(row: SessionPayload): boolean {
+  if (!row.userId || !row.username || !row.name || row.expiresAt <= Date.now()) return false;
+  if (!(["admin", "teacher", "homeroom"] as string[]).includes(row.role)) return false;
+  if (row.role === "admin") {
+    // Admin global: periode sesi boleh null. Sesi admin lama yang masih
+    // membawa periode tetap diterima dan dinormalisasi menjadi null.
+    if (row.academicYear !== null && row.academicYear !== undefined && typeof row.academicYear !== "string") return false;
+    if (row.semester !== null && row.semester !== undefined && ![1, 2].includes(row.semester)) return false;
+    return true;
+  }
+  // Teacher / homeroom wajib terikat satu periode yang valid.
+  return Boolean(row.academicYear) && typeof row.semester === "number" && [1, 2].includes(row.semester);
+}
+
+function normalizeSession(row: SessionPayload): AuthSession {
+  const isAdmin = row.role === "admin";
+  return {
+    userId: row.userId,
+    username: row.username,
+    name: row.name,
+    email: row.email,
+    nip: row.nip,
+    academicYear: isAdmin ? null : row.academicYear,
+    semester: isAdmin ? null : row.semester,
+    role: row.role,
+    scope: isAdmin ? "global" : "period",
   };
 }
 
@@ -163,18 +211,8 @@ export async function getPasswordChangeSession(request: Request): Promise<Passwo
   if (!payload || !signature || !(await signaturesMatch(signature, await sign(payload)))) return null;
   try {
     const row = JSON.parse(new TextDecoder().decode(decodeBase64Url(payload))) as PasswordChangeSession & { expiresAt: number };
-    if (!row.userId || !row.username || !row.name || !row.academicYear || ![1, 2].includes(row.semester) || row.expiresAt <= Date.now()) return null;
-    if (!(["admin", "teacher", "homeroom"] as string[]).includes(row.role)) return null;
-    return {
-      userId: row.userId,
-      username: row.username,
-      name: row.name,
-      email: row.email,
-      nip: row.nip,
-      academicYear: row.academicYear,
-      semester: row.semester,
-      role: row.role,
-    };
+    if (!isValidSessionRow(row)) return null;
+    return normalizeSession(row);
   } catch {
     return null;
   }
@@ -187,18 +225,8 @@ export async function getAuthSession(request: Request): Promise<AuthSession | nu
   if (!payload || !signature || !(await signaturesMatch(signature, await sign(payload)))) return null;
   try {
     const row = JSON.parse(new TextDecoder().decode(decodeBase64Url(payload))) as AuthSession & { expiresAt: number };
-    if (!row.userId || !row.username || !row.name || !row.academicYear || ![1, 2].includes(row.semester) || row.expiresAt <= Date.now()) return null;
-    if (!(["admin", "teacher", "homeroom"] as string[]).includes(row.role)) return null;
-    return {
-      userId: row.userId,
-      username: row.username,
-      name: row.name,
-      email: row.email,
-      nip: row.nip,
-      academicYear: row.academicYear,
-      semester: row.semester,
-      role: row.role,
-    };
+    if (!isValidSessionRow(row)) return null;
+    return normalizeSession(row);
   } catch {
     return null;
   }

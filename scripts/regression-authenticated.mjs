@@ -19,7 +19,7 @@ function numericId(value){
   const m=String(value||"").match(/(\d+)$/);
   return m?Number(m[1]):0;
 }
-function sessionCookie(ptk,role){
+function sessionCookie(ptk,role,overrides={}){
   const payloadObj={
     userId:numericId(ptk.ptk_id),
     username:ptk.username_internal,
@@ -29,7 +29,8 @@ function sessionCookie(ptk,role){
     academicYear:ACADEMIC_YEAR,
     semester:SEMESTER,
     role,
-    expiresAt:Date.now()+60*60*1000
+    expiresAt:Date.now()+60*60*1000,
+    ...overrides
   };
   const payload=Buffer.from(JSON.stringify(payloadObj)).toString("base64url");
   const sig=createHmac("sha256",SESSION_SECRET).update(payload).digest("base64url");
@@ -65,6 +66,17 @@ function check(name,ok,detail){checks.push({name,ok:Boolean(ok),detail});}
 
 const adminBoot=await app("/api/bootstrap",sessionCookie(admin,"admin"));
 check("admin_bootstrap_200",adminBoot.r.status===200,`HTTP ${adminBoot.r.status}`);
+
+// Admin global: sesi tanpa periode tetap bisa memuat data bila periode
+// kerja dikirim eksplisit, dan tidak bisa memuat tanpa periode sama sekali.
+const adminGlobalCookie=sessionCookie(admin,"admin",{academicYear:null,semester:null,scope:"global"});
+const adminGlobalBoot=await app(`/api/bootstrap?academicYear=${ACADEMIC_YEAR}&semester=${SEMESTER}`,adminGlobalCookie);
+check("admin_global_bootstrap_200",adminGlobalBoot.r.status===200,`HTTP ${adminGlobalBoot.r.status}`);
+const adminGlobalNoPeriod=await app("/api/bootstrap",adminGlobalCookie);
+check("admin_global_no_period_400",adminGlobalNoPeriod.r.status===400,`HTTP ${adminGlobalNoPeriod.r.status}`);
+// Teacher tidak bisa mengganti periode lewat parameter request.
+const teacherOtherPeriod=await app(`/api/bootstrap?academicYear=2025/2026&semester=2`,sessionCookie(teacher,"teacher"));
+check("teacher_period_switch_403",teacherOtherPeriod.r.status===403,`HTTP ${teacherOtherPeriod.r.status}`);
 check("admin_provider_supabase",adminBoot.body.database?.provider==="Supabase PostgreSQL",String(adminBoot.body.database?.provider||"missing"));
 const serialized=JSON.stringify(adminBoot.body);
 check("bootstrap_no_plaintext_password_fields",!serialized.includes("kata_sandi")&&!serialized.includes("password_hash")&&!serialized.includes('"password":'),"credential fields absent");

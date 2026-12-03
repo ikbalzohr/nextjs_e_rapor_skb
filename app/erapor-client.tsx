@@ -48,7 +48,9 @@ type PendingScopeChange = {
   apply: () => void;
 };
 
-export default function EraporClient({ currentUser, selectedPeriod, onLogout }: { currentUser: CurrentUser; selectedPeriod: { academicYear: string; semester: number }; onLogout: () => Promise<void> }) {
+export type WorkingPeriodOption = { academicYear: string; semester: number; label?: string };
+
+export default function EraporClient({ currentUser, selectedPeriod, availablePeriods, onLogout }: { currentUser: CurrentUser; selectedPeriod: { academicYear: string; semester: number }; availablePeriods?: WorkingPeriodOption[]; onLogout: () => Promise<void> }) {
   const [view, setView] = useState<ViewId>("dashboard");
 
 
@@ -62,7 +64,10 @@ export default function EraporClient({ currentUser, selectedPeriod, onLogout }: 
   const [databaseProvider, setDatabaseProvider] = useState("Database");
   const [settings, setSettings] = useState<SchoolSettingsRecord>({ ...defaultSettings, ...selectedPeriod });
   const [reportLock, setReportLock] = useState<ReportLockState>({ locked: false, lockedBy: "", lockedAt: "", note: "" });
-  const [loadedPeriod] = useState(selectedPeriod);
+  // Periode kerja yang sedang ditampilkan. Untuk teacher / homeroom nilainya
+  // tetap sama dengan periode sesi (terkunci). Untuk admin nilainya bisa
+  // diganti lewat dropdown periode tanpa login ulang.
+  const [loadedPeriod, setLoadedPeriod] = useState(selectedPeriod);
   const [program, setProgram] = useState<Program>("Paket B");
   const [phase, setPhase] = useState("D");
   const [grade, setGrade] = useState("VIII");
@@ -99,7 +104,7 @@ export default function EraporClient({ currentUser, selectedPeriod, onLogout }: 
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/bootstrap?academicYear=${encodeURIComponent(selectedPeriod.academicYear)}&semester=${selectedPeriod.semester}`)
+    fetch(`/api/bootstrap?academicYear=${encodeURIComponent(loadedPeriod.academicYear)}&semester=${loadedPeriod.semester}`)
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error ?? "Gagal memuat data periode.");
@@ -132,9 +137,9 @@ export default function EraporClient({ currentUser, selectedPeriod, onLogout }: 
         }
         if (payload.atpModules) setAtpModules(payload.atpModules);
         if (payload.settings) {
-          const nextSettings = { ...defaultSettings, ...payload.settings, ...selectedPeriod };
+          const nextSettings = { ...defaultSettings, ...payload.settings, ...loadedPeriod };
           setSettings(nextSettings);
-          setSemesterLabel(selectedPeriod.semester === 1 ? "Ganjil" : "Genap");
+          setSemesterLabel(loadedPeriod.semester === 1 ? "Ganjil" : "Genap");
         }
         const syncedAt = new Date().toISOString();
         setLastSyncedAt(syncedAt);
@@ -153,7 +158,7 @@ export default function EraporClient({ currentUser, selectedPeriod, onLogout }: 
     return () => {
       active = false;
     };
-  }, [currentUser.role, reloadKey, selectedPeriod]);
+  }, [currentUser.role, reloadKey, loadedPeriod]);
 
   const reportStudents = useMemo(() => students.filter((student) => student.program === reportProgram), [reportProgram, students]);
   const selectedStudent = useMemo(() => reportStudents.find((student) => student.id === selectedStudentId) ?? reportStudents[0] ?? {
@@ -362,9 +367,21 @@ export default function EraporClient({ currentUser, selectedPeriod, onLogout }: 
     }
   };
 
+  // Ganti periode kerja (khusus admin). Perubahan nilai yang belum disimpan
+  // harus dibereskan dulu supaya tidak tertukar antar periode.
+  const changeWorkingPeriod = (next: { academicYear: string; semester: number }) => {
+    if (currentUser.role !== "admin") return;
+    if (next.academicYear === loadedPeriod.academicYear && next.semester === loadedPeriod.semester) return;
+    if (Object.keys(pendingScores).length > 0 || scoreSaveStatus === "dirty") {
+      showToast("Simpan atau buang perubahan nilai terlebih dahulu sebelum mengganti periode.");
+      return;
+    }
+    setLoadedPeriod(next);
+  };
+
   const refreshPeriodData = async () => {
     try {
-      const response = await fetch("/api/bootstrap");
+      const response = await fetch(`/api/bootstrap?academicYear=${encodeURIComponent(loadedPeriod.academicYear)}&semester=${loadedPeriod.semester}`);
       if (!response.ok) {
         setSyncState("error");
         return false;
@@ -1008,6 +1025,8 @@ export default function EraporClient({ currentUser, selectedPeriod, onLogout }: 
       currentUser={currentUser}
       academicYear={loadedPeriod.academicYear}
       semester={loadedPeriod.semester}
+      periodOptions={currentUser.role === "admin" ? availablePeriods : undefined}
+      onPeriodChange={currentUser.role === "admin" ? changeWorkingPeriod : undefined}
       view={view}
       onViewChange={setView}
       onLogout={onLogout}

@@ -1,6 +1,6 @@
-﻿"use client";
+"use client";
 
-import { GraduationCap } from "lucide-react";
+import { BookOpenCheck, GraduationCap, ShieldCheck, UserRoundCheck } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import EraporClient from "./erapor-client";
 import LockedHomeroomModal from "./portal/locked-homeroom-modal";
@@ -8,6 +8,7 @@ import LoginStep from "./portal/login-step";
 import PasswordChangeModal from "./portal/password-change-modal";
 import PeriodStep from "./portal/period-step";
 import PortalStory from "./portal/portal-story";
+import { Card, cn } from "./components/ui/primitives";
 import {
   ROLE_LABELS,
   type AppRole,
@@ -20,10 +21,24 @@ import {
   type SignedInUser,
 } from "./portal/types";
 
+const roleOptions = [
+  { id: "admin" as const, label: "Administrator", detail: "Kelola seluruh data master dan pengaturan", icon: ShieldCheck },
+  { id: "teacher" as const, label: "Pamong / Tutor", detail: "Isi nilai mapel sesuai penugasan", icon: BookOpenCheck },
+  { id: "homeroom" as const, label: "Wali Kelas", detail: "Rekap, catatan, kehadiran dan rapor", icon: UserRoundCheck },
+];
+
+function preferredPeriod(periods: PeriodOption[]): Period | null {
+  if (!periods.length) return null;
+  return periods.find((item) => item.academicYear === "2026/2027" && item.semester === 1) ?? periods[0];
+}
+
 export default function PortalClient() {
-  const [step, setStep] = useState<"period" | "login">("period");
+  // Alur login: pilih peran dulu. Admin langsung ke login tanpa memilih
+  // periode; teacher / wali kelas tetap memilih periode dulu.
+  const [step, setStep] = useState<"role" | "period" | "login">("role");
   const [period, setPeriod] = useState<Period>({ academicYear: "2026/2027", semester: 1 });
   const [availablePeriods, setAvailablePeriods] = useState<PeriodOption[]>([]);
+  const [periodsLoaded, setPeriodsLoaded] = useState(false);
   const [role, setRole] = useState<AppRole>("admin");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -44,7 +59,7 @@ export default function PortalClient() {
     fetch("/api/auth/session")
       .then(async (response) => response.ok ? response.json() : null)
       .then((payload) => {
-        if (payload?.authenticated) setSession({ user: payload.user, period: payload.period });
+        if (payload?.authenticated) setSession({ user: payload.user, period: payload.period ?? null });
       })
       .finally(() => setChecking(false));
   }, []);
@@ -68,7 +83,8 @@ export default function PortalClient() {
       })
       .catch((periodError) => {
         if (active) setError(periodError instanceof Error ? periodError.message : "Periode E-Rapor belum dapat dimuat.");
-      });
+      })
+      .finally(() => { if (active) setPeriodsLoaded(true); });
     return () => { active = false; };
   }, []);
 
@@ -89,7 +105,12 @@ export default function PortalClient() {
       setLoadingAccounts(true);
       setError("");
       try {
-        const response = await fetch(`/api/auth/accounts?academicYear=${encodeURIComponent(period.academicYear)}&semester=${period.semester}&role=${role}`, { signal: controller.signal });
+        // Admin tidak membutuhkan periode: daftar akun admin diambil dari
+        // seluruh periode. Teacher / wali kelas tetap per periode.
+        const query = role === "admin"
+          ? `role=${role}`
+          : `academicYear=${encodeURIComponent(period.academicYear)}&semester=${period.semester}&role=${role}`;
+        const response = await fetch(`/api/auth/accounts?${query}`, { signal: controller.signal });
         const payload = await response.json() as { accounts?: LoginAccount[]; error?: string };
         if (!response.ok) throw new Error(payload.error ?? "Daftar akun belum dapat dimuat.");
         const nextAccounts = payload.accounts ?? [];
@@ -119,11 +140,13 @@ export default function PortalClient() {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...period, role, username, password }),
+        body: JSON.stringify(role === "admin"
+          ? { role, username, password }
+          : { ...period, role, username, password }),
       });
       const payload = await response.json() as {
         user?: SignedInUser;
-        period?: Period;
+        period?: Period | null;
         error?: string;
         code?: string;
         mustChangePassword?: boolean;
@@ -139,11 +162,11 @@ export default function PortalClient() {
         }
         throw new Error(payload.error ?? "Login belum berhasil.");
       }
-      if (payload.mustChangePassword && payload.period) {
+      if (payload.mustChangePassword) {
         setPasswordChangeNotice({
           name: payload.name ?? accounts.find((account) => account.username === username)?.name ?? "Akun PTK",
           roleLabel: payload.roleLabel ?? ROLE_LABELS[role],
-          period: payload.period,
+          period: payload.period ?? null,
         });
         setPassword("");
         setNewPassword("");
@@ -151,8 +174,8 @@ export default function PortalClient() {
         setPasswordChangeError("");
         return;
       }
-      if (!payload.user || !payload.period) throw new Error("Data sesi login belum lengkap.");
-      setSession({ user: payload.user, period: payload.period });
+      if (!payload.user || payload.period === undefined) throw new Error("Data sesi login belum lengkap.");
+      setSession({ user: payload.user, period: payload.period ?? null });
       setPassword("");
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : "Login belum berhasil.");
@@ -183,10 +206,10 @@ export default function PortalClient() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ newPassword }),
       });
-      const payload = await response.json() as { user?: SignedInUser; period?: Period; error?: string };
+      const payload = await response.json() as { user?: SignedInUser; period?: Period | null; error?: string };
       if (!response.ok) throw new Error(payload.error ?? "Kata sandi belum berhasil diubah.");
-      if (!payload.user || !payload.period) throw new Error("Sesi login belum berhasil dibuat.");
-      setSession({ user: payload.user, period: payload.period });
+      if (!payload.user || payload.period === undefined) throw new Error("Sesi login belum berhasil dibuat.");
+      setSession({ user: payload.user, period: payload.period ?? null });
       setPasswordChangeNotice(null);
       setNewPassword("");
       setConfirmPassword("");
@@ -211,7 +234,7 @@ export default function PortalClient() {
     setUsername("");
     setPassword("");
     setError("");
-    setStep("period");
+    setStep("role");
   };
 
   const changeRole = (nextRole: AppRole) => {
@@ -219,6 +242,16 @@ export default function PortalClient() {
     setUsername("");
     setPassword("");
     setLockedHomeroomNotice(null);
+    // Teacher / wali kelas wajib memilih periode; admin langsung login.
+    if (nextRole !== "admin") setStep("period");
+  };
+
+  const selectRole = (nextRole: AppRole) => {
+    changeRole(nextRole);
+    if (nextRole === "admin") {
+      setError("");
+      setStep("login");
+    }
   };
 
   const changeAcademicYear = (academicYear: string) => {
@@ -242,14 +275,79 @@ export default function PortalClient() {
     );
   }
 
-  if (session) return <EraporClient currentUser={session.user} selectedPeriod={session.period} onLogout={logout} />;
+  // Periode kerja: teacher / wali kelas memakai periode sesi. Admin memakai
+  // periode sesi lama bila ada, jika tidak memakai periode aktif terbaru
+  // sebagai periode kerja awal (bisa diganti di dalam dashboard). Bila daftar
+  // periode gagal dimuat, pakai periode default supaya admin tidak terjebak
+  // di layar pemuatan; server tetap memvalidasi periode saat memuat data.
+  const workingPeriod = session?.period ?? (session?.user.role === "admin"
+    ? (preferredPeriod(availablePeriods) ?? (periodsLoaded ? period : null))
+    : null);
+
+  if (session) {
+    if (!workingPeriod) {
+      return (
+        <main className="grid min-h-screen place-items-center bg-app-bg p-6">
+          <div className="text-center">
+            <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-app-accent text-app-ink shadow-[0_12px_28px_rgba(255,214,10,.18)]">
+              <GraduationCap size={30} />
+            </div>
+            <strong className="mt-4 block font-serif text-lg font-semibold text-app-ink">
+              Menyiapkan E-Rapor SKB Buol...
+            </strong>
+            <span className="mt-1 block text-[12px] text-app-muted">Memuat sesi dan periode kerja</span>
+          </div>
+        </main>
+      );
+    }
+    return <EraporClient currentUser={session.user} selectedPeriod={workingPeriod} availablePeriods={availablePeriods} onLogout={logout} />;
+  }
 
   return (
     <main className="min-h-screen bg-app-bg lg:grid lg:grid-cols-[minmax(420px,.92fr)_minmax(560px,1.08fr)]">
       <PortalStory />
 
       <section className="grid min-h-screen place-items-center bg-app-bg p-4 sm:p-6 lg:p-10">
-        {step === "period" ? (
+        {step === "role" ? (
+          <Card className="w-full max-w-[545px] p-6 shadow-[0_24px_70px_rgba(0,8,20,.11)] sm:p-8">
+            <div className="mb-6 flex items-start gap-3">
+              <span className="grid size-11 place-items-center rounded-xl bg-app-accent-soft text-app-navy">
+                <GraduationCap size={22} />
+              </span>
+              <div>
+                <h2 className="font-serif text-[26px] font-semibold tracking-[-0.035em] text-app-ink">Masuk sebagai siapa?</h2>
+                <p className="mt-1.5 text-[12.5px] leading-5 text-app-muted">
+                  Administrator tidak perlu memilih periode. Pamong / Tutor dan Wali Kelas memilih periode kerja sebelum login.
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-2">
+              {roleOptions.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent",
+                      "border-app-border bg-white hover:border-app-gold",
+                    )}
+                    onClick={() => selectRole(item.id)}
+                    key={item.id}
+                  >
+                    <Icon className="text-app-muted" size={18} />
+                    <strong className="mt-2 block text-[13px] font-semibold text-app-ink">{item.label}</strong>
+                    <small className="mt-1 block text-[11px] leading-4 text-app-muted">{item.detail}</small>
+                  </button>
+                );
+              })}
+            </div>
+            {error ? (
+              <div className="mt-4 rounded-xl border border-app-danger/20 bg-app-danger/5 px-3 py-2.5 text-[12px] leading-5 text-app-danger">
+                {error}
+              </div>
+            ) : null}
+          </Card>
+        ) : step === "period" ? (
           <PeriodStep
             period={period}
             academicYears={academicYears}
@@ -260,7 +358,8 @@ export default function PortalClient() {
           />
         ) : (
           <LoginStep
-            period={period}
+            period={role === "admin" ? null : period}
+            stepLabel={role === "admin" ? "LANGKAH 1 DARI 1" : "LANGKAH 2 DARI 2"}
             role={role}
             username={username}
             password={password}
@@ -269,7 +368,7 @@ export default function PortalClient() {
             submitting={submitting}
             error={error}
             onSubmit={submitLogin}
-            onBack={() => { setError(""); setStep("period"); }}
+            onBack={() => { setError(""); setStep(role === "admin" ? "role" : "period"); }}
             onRoleChange={changeRole}
             onUsernameChange={setUsername}
             onPasswordChange={setPassword}
@@ -297,4 +396,3 @@ export default function PortalClient() {
     </main>
   );
 }
-

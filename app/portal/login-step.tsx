@@ -13,7 +13,9 @@ const roles = [
 ];
 
 type Props = {
-  period: Period;
+  // null untuk admin: admin tidak memilih periode saat login.
+  period: Period | null;
+  stepLabel?: string;
   role: AppRole;
   username: string;
   password: string;
@@ -30,6 +32,7 @@ type Props = {
 
 export default function LoginStep({
   period,
+  stepLabel = "LANGKAH 2 DARI 2",
   role,
   username,
   password,
@@ -47,7 +50,7 @@ export default function LoginStep({
     <Card className="w-full max-w-[545px] p-6 shadow-[0_24px_70px_rgba(0,8,20,.11)] sm:p-8">
       <form onSubmit={onSubmit}>
         <div className="mb-6 flex items-center justify-between gap-4">
-          <span className="text-[11px] font-bold tracking-[0.12em] text-app-blue">LANGKAH 2 DARI 2</span>
+          <span className="text-[11px] font-bold tracking-[0.12em] text-app-blue">{stepLabel}</span>
           <div className="h-1 w-28 overflow-hidden rounded-full bg-app-surface-muted">
             <div className="h-full w-full rounded-full bg-app-accent" />
           </div>
@@ -58,7 +61,7 @@ export default function LoginStep({
           className="mb-5 inline-flex items-center gap-1.5 text-[12px] font-semibold text-app-blue hover:text-app-ink"
           onClick={onBack}
         >
-          <ArrowLeft size={15} /> Ganti periode
+          <ArrowLeft size={15} /> {period ? "Ganti periode" : "Ganti peran"}
         </button>
 
         <div className="mb-6 flex items-start gap-3">
@@ -68,7 +71,9 @@ export default function LoginStep({
           <div>
             <h2 className="font-serif text-[26px] font-semibold tracking-[-0.035em] text-app-ink">Masuk ke E-Rapor</h2>
             <p className="mt-1.5 text-[12.5px] leading-5 text-app-muted">
-              {period.academicYear} | Semester {period.semester} ({period.semester === 1 ? "Ganjil" : "Genap"})
+              {period
+                ? `${period.academicYear} | Semester ${period.semester} (${period.semester === 1 ? "Ganjil" : "Genap"})`
+                : "Semua periode · Akses administrator tanpa memilih periode"}
             </p>
           </div>
         </div>
@@ -151,7 +156,9 @@ export default function LoginStep({
         </Button>
 
         <p className="mt-4 text-center text-[11px] leading-5 text-app-muted">
-          Akun dan peran dikelola oleh administrator berdasarkan SK pembagian tugas pada periode terpilih.
+          {period
+            ? "Akun dan peran dikelola oleh administrator berdasarkan SK pembagian tugas pada periode terpilih."
+            : "Administrator dapat mengakses seluruh periode tanpa memilih periode saat login."}
         </p>
       </form>
     </Card>
