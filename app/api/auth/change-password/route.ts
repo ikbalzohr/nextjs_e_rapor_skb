@@ -19,6 +19,7 @@ export async function POST(request: Request) {
     const pending = await getPasswordChangeSession(request);
     if (!pending) return Response.json({ error: "Sesi penggantian kata sandi telah berakhir. Silakan login kembali." }, { status: 401 });
     if (pending.role === "homeroom") {
+      if (!pending.academicYear || !pending.semester) return Response.json({ error: "Sesi penggantian kata sandi telah berakhir. Silakan login kembali." }, { status: 401 });
       const { data } = await driveBootstrap(pending.academicYear, pending.semester);
       const decision = homeroomAccessDecision(
         data,
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
       wajib_ganti_sandi: false,
       sandi_diubah_pada: new Date().toISOString(),
       diubah_pada: new Date().toISOString(),
-    }, ["ptk_id"], { periodId: `${pending.academicYear}-S${pending.semester}`, ptkId: text(user.ptk_id) });
+    }, ["ptk_id"], { periodId: pending.academicYear && pending.semester ? `${pending.academicYear}-S${pending.semester}` : "ADMIN-GLOBAL", ptkId: text(user.ptk_id) });
 
     const sessionUser = {
       userId: pending.userId,
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
         role: pending.role,
         roleLabel: roleLabels[pending.role],
       },
-      period: { academicYear: pending.academicYear, semester: pending.semester },
+      period: pending.role === "admin" ? null : { academicYear: pending.academicYear, semester: pending.semester },
     }), { status: 200, headers });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Kata sandi belum berhasil diubah." }, { status: 500 });

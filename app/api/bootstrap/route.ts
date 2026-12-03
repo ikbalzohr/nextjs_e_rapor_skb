@@ -6,6 +6,7 @@ import {
   periodId,
 } from "../../../db/database";
 import { homeroomAccessDecision } from "../../../db/homeroom-access";
+import { resolveEffectivePeriod } from "../../../db/periods";
 import {
   assignmentCoversClass,
   mapDriveData,
@@ -22,7 +23,18 @@ export async function GET(request: Request) {
     const session = await getAuthSession(request);
     if (!session) return Response.json({ error: "Sesi login tidak ditemukan. Silakan login kembali." }, { status: 401 });
 
-    const period = { academicYear: session.academicYear, semester: session.semester };
+    // Periode kerja efektif: admin memakai periode yang diminta eksplisit
+    // (misalnya dari dropdown ganti periode), teacher/homeroom wajib memakai
+    // periode sesi. Query tanpa periode untuk admin ditolak bila sesi admin
+    // tidak membawa periode, supaya data tidak pernah dimuat tanpa filter.
+    const url = new URL(request.url);
+    const effective = await resolveEffectivePeriod(session, {
+      academicYear: url.searchParams.get("academicYear") ?? undefined,
+      semester: url.searchParams.get("semester") ?? undefined,
+    });
+    if (!effective.ok) return Response.json({ error: effective.error }, { status: effective.status });
+
+    const period = effective.period;
     const { data } = await driveBootstrap(period.academicYear, period.semester);
 
     if (session.role === "homeroom") {
@@ -63,10 +75,12 @@ export async function POST(request: Request) {
     if (!session) return Response.json({ error: "Sesi login tidak ditemukan. Silakan login kembali." }, { status: 401 });
 
     const body = await request.json() as BootstrapBody;
-    const period: Period = {
-      academicYear: session.academicYear,
-      semester: session.semester,
-    };
+    const effective = await resolveEffectivePeriod(session, {
+      academicYear: body.academicYear,
+      semester: body.semester,
+    });
+    if (!effective.ok) return Response.json({ error: effective.error }, { status: effective.status });
+    const period: Period = effective.period;
     const currentPeriodId = periodId(period.academicYear, period.semester);
 
     let verifiedHomeroomData;

@@ -30,6 +30,10 @@ type Props = {
   currentUser: CurrentUser;
   academicYear: string;
   semester: number;
+  // Bila diisi (khusus admin), periode kerja bisa diganti dari header tanpa
+  // login ulang. Bila tidak diisi, periode tampil terkunci seperti semula.
+  periodOptions?: Array<{ academicYear: string; semester: number; label?: string }>;
+  onPeriodChange?: (period: { academicYear: string; semester: number }) => void;
   view: ViewId;
   onViewChange: (view: ViewId) => void;
   onLogout: () => void | Promise<void>;
@@ -45,6 +49,8 @@ export default function EraporShell({
   currentUser,
   academicYear,
   semester,
+  periodOptions,
+  onPeriodChange,
   view,
   onViewChange,
   onLogout,
@@ -195,11 +201,35 @@ export default function EraporShell({
               )}
               <span className="text-[11px] font-semibold">{syncLabel}</span>
             </div>
-            <div className="hidden items-center gap-2 rounded-xl border border-app-border bg-app-surface-muted/55 px-3 py-2 md:flex">
-              <span className="size-2 rounded-full bg-app-success" />
-              <div><small className="block text-[11px] text-app-muted">Periode login</small><strong className="block text-[11.5px] font-semibold text-app-ink">{semester === 1 ? "Ganjil" : "Genap"} {academicYear}</strong></div>
-              <LockKeyhole size={13} className="text-app-muted" />
-            </div>
+            {periodOptions && onPeriodChange ? (
+              <div className="hidden items-center gap-2 rounded-xl border border-app-border bg-app-surface-muted/55 px-3 py-2 md:flex">
+                <span className="size-2 rounded-full bg-app-success" />
+                <div>
+                  <label htmlFor="periode-kerja" className="block text-[11px] text-app-muted">Periode kerja</label>
+                  <select
+                    id="periode-kerja"
+                    className="block bg-transparent text-[11.5px] font-semibold text-app-ink focus:outline-none"
+                    value={`${academicYear}|${semester}`}
+                    onChange={(event) => {
+                      const [nextYear, nextSemester] = event.target.value.split("|");
+                      onPeriodChange({ academicYear: nextYear, semester: Number(nextSemester) });
+                    }}
+                  >
+                    {periodOptions.map((option) => (
+                      <option key={`${option.academicYear}|${option.semester}`} value={`${option.academicYear}|${option.semester}`}>
+                        {option.label ?? `${option.academicYear} · Semester ${option.semester}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ) : (
+              <div className="hidden items-center gap-2 rounded-xl border border-app-border bg-app-surface-muted/55 px-3 py-2 md:flex">
+                <span className="size-2 rounded-full bg-app-success" />
+                <div><small className="block text-[11px] text-app-muted">Periode login</small><strong className="block text-[11.5px] font-semibold text-app-ink">{semester === 1 ? "Ganjil" : "Genap"} {academicYear}</strong></div>
+                <LockKeyhole size={13} className="text-app-muted" />
+              </div>
+            )}
             <Button variant="ghost" size="icon" className="sm:hidden" onClick={() => setHelpOpen(true)} aria-haspopup="dialog" aria-label="Panduan" title="Panduan"><CircleHelp size={18} /></Button>
             <Button variant="ghost" size="sm" className="hidden sm:inline-flex" onClick={() => setHelpOpen(true)} aria-haspopup="dialog">Panduan</Button>
             <div className="grid size-10 place-items-center rounded-xl bg-app-accent text-[11px] font-bold text-app-ink">{initials}</div>

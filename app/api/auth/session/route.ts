@@ -12,6 +12,8 @@ export async function GET(request: Request) {
   const session = await getAuthSession(request);
   if (!session) return Response.json({ authenticated: false }, { status: 401 });
   if (session.role === "homeroom") {
+    // Homeroom selalu membawa periode; bila tidak ada, sesi dianggap tidak valid.
+    if (!session.academicYear || !session.semester) return Response.json({ authenticated: false }, { status: 401 });
     const { data } = await driveBootstrap(session.academicYear, session.semester);
     const decision = homeroomAccessDecision(
       data,
@@ -25,6 +27,8 @@ export async function GET(request: Request) {
   return Response.json({
     authenticated: true,
     user: { id: session.userId, username: session.username, name: session.name, email: session.email, role: session.role, roleLabel: roleLabels[session.role] },
-    period: { academicYear: session.academicYear, semester: session.semester },
+    // Admin global tidak terikat periode: periode sesi null, periode kerja
+    // dipilih di dalam dashboard.
+    period: session.role === "admin" ? null : { academicYear: session.academicYear, semester: session.semester },
   });
 }
