@@ -124,7 +124,7 @@ export default function LoginStep({
               maxLength={4}
               autoComplete="current-password"
               value={password}
-              onChange={(event) => onPasswordChange(event.target.value.replace(/D/g, "").slice(0, 4))}
+              onChange={(event) => onPasswordChange(event.target.value.replace(/\D/g, "").slice(0, 4))}
               placeholder="4 digit"
               required
             />
