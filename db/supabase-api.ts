@@ -54,7 +54,7 @@ function credentials() {
   const url = (environment.SUPABASE_URL || environment.NEXT_PUBLIC_SUPABASE_URL)?.trim().replace(/\/$/, "");
   const key = (environment.SUPABASE_SECRET_KEY || environment.SUPABASE_SERVICE_ROLE_KEY)?.trim();
   if (!url || !key) {
-    throw new Error("Koneksi Supabase belum dikonfigurasi. Isi SUPABASE_URL dan SUPABASE_SECRET_KEY.");
+    throw new Error("Koneksi database belum dikonfigurasi.");
   }
   if (key.startsWith("sb_publishable_")) {
     throw new Error("SUPABASE_SECRET_KEY tidak boleh menggunakan publishable key.");
@@ -102,7 +102,7 @@ async function rest<T>(
   });
   if (!response.ok) {
     const detail = await response.text();
-    throw new Error(`Supabase ${tableName} merespons HTTP ${response.status}: ${detail.slice(0, 500)}`);
+    throw new Error(`Database ${tableName} merespons HTTP ${response.status}: ${detail.slice(0, 500)}`);
   }
   if (response.status === 204) return undefined as T;
   const text = await response.text();
@@ -140,7 +140,7 @@ export async function supabaseUpsert(table: DriveTable, record: SheetRow, keys: 
 
 export async function supabaseDelete(table: DriveTable, where: SheetRow, context: SheetRow = {}) {
   void context;
-  if (!Object.keys(where).length) throw new Error("Supabase delete membutuhkan filter.");
+  if (!Object.keys(where).length) throw new Error("Database delete membutuhkan filter.");
   await rest<unknown>(table, {
     method: "DELETE",
     filters: where,
@@ -167,7 +167,7 @@ async function tryAtomicRpc(operations: DriveOperation[]) {
     || detail.includes("PGRST202")
     || detail.toLowerCase().includes("could not find the function")
   ) return false;
-  throw new Error(`Supabase atomic transaction HTTP ${response.status}: ${detail.slice(0, 500)}`);
+  throw new Error(`Database atomic transaction HTTP ${response.status}: ${detail.slice(0, 500)}`);
 }
 
 type UndoStep =

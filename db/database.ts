@@ -31,7 +31,7 @@ export function databaseProvider(): DatabaseProvider {
 }
 
 export function databaseProviderLabel() {
-  return databaseProvider() === "supabase" ? "Supabase PostgreSQL" : "Google Drive";
+  return databaseProvider() === "supabase" ? "Database" : "Google Drive";
 }
 
 export async function driveBootstrap(academicYear: string, semester: number) {
