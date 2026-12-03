@@ -355,6 +355,7 @@ export default function PortalClient() {
             onAcademicYearChange={changeAcademicYear}
             onSemesterChange={(semester) => setPeriod((current) => ({ ...current, semester }))}
             onContinue={() => { setError(""); setStep("login"); }}
+            onBack={() => { setError(""); setStep("role"); }}
           />
         ) : (
           <LoginStep

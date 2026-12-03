@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, LogIn } from "lucide-react";
+import { ArrowLeft, CalendarDays, LogIn } from "lucide-react";
 import { Button, Card } from "../components/ui/primitives";
 import { Field, SelectInput } from "../components/ui/controls";
 import type { Period } from "./types";
@@ -12,6 +12,7 @@ type Props = {
   onAcademicYearChange: (academicYear: string) => void;
   onSemesterChange: (semester: number) => void;
   onContinue: () => void;
+  onBack: () => void;
 };
 
 export default function PeriodStep({
@@ -21,9 +22,18 @@ export default function PeriodStep({
   onAcademicYearChange,
   onSemesterChange,
   onContinue,
+  onBack,
 }: Props) {
   return (
     <Card className="w-full max-w-[545px] p-6 shadow-[0_24px_70px_rgba(0,8,20,.11)] sm:p-8">
+      <button
+        type="button"
+        className="mb-5 inline-flex items-center gap-1.5 text-[12px] font-semibold text-app-blue hover:text-app-ink"
+        onClick={onBack}
+      >
+        <ArrowLeft size={15} /> Ganti peran
+      </button>
+
       <div className="mb-7 flex items-center justify-between gap-4">
         <span className="text-[11px] font-bold tracking-[0.12em] text-app-blue">LANGKAH 1 DARI 2</span>
         <div className="h-1 w-28 overflow-hidden rounded-full bg-app-surface-muted">
