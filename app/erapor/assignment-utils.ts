@@ -13,5 +13,6 @@ export function assignmentCoversGrade(assignment: AssignmentRecord, program: Pro
 export function average(values: number[]) {
   const assessedValues = values.filter((value) => Number.isFinite(value) && value > 0);
   if (!assessedValues.length) return 0;
-  return Math.round(assessedValues.reduce((sum, value) => sum + value, 0) / assessedValues.length);
+  // Mengikuti workbook: tanpa pembulatan ke bilangan bulat, maksimal 1 desimal.
+  return Math.round((assessedValues.reduce((sum, value) => sum + value, 0) / assessedValues.length) * 10) / 10;
 }

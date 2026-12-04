@@ -23,6 +23,9 @@ export type Student = {
   status: "Aktif" | "Perlu dilengkapi";
   scores: number[];
   scoreMap?: Record<string, number>;
+  // Nilai ASAS per mata pelajaran (kode_mapel -> nilai), komponen ke-7
+  // nilai akhir mengikuti workbook Rapor SKB Buol.
+  asasMap?: Record<string, number>;
   sick: number;
   permit: number;
   absent: number;

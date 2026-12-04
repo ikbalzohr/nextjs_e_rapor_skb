@@ -100,7 +100,7 @@ export async function POST(request: Request) {
     };
 
     const reportLock = periodReportLockState(data, currentPeriodId);
-    const lockedActions = new Set(["score", "scores", "attendance", "studentElectives"]);
+    const lockedActions = new Set(["score", "scores", "asas", "attendance", "studentElectives"]);
     if (reportLock.locked && body.action && lockedActions.has(body.action)) {
       return Response.json({
         code: "REPORT_PERIOD_LOCKED",

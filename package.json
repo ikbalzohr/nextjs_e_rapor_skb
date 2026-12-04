@@ -14,6 +14,7 @@
     "migrate:password-hashes": "node --env-file=.env.local scripts/migrate-password-hashes.mjs",
     "verify:supabase": "node --env-file=.env.local scripts/verify-supabase.mjs",
     "test:regression": "node scripts/regression-http.mjs",
+    "test:description": "node scripts/test-description.mjs",
     "test:auth-regression": "node --env-file=.env.local scripts/regression-authenticated.mjs",
     "test:persistence-regression": "node --env-file=.env.local scripts/regression-persistence.mjs",
     "test:ui-regression": "node --env-file=.env.local scripts/regression-ui.mjs",

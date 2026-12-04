@@ -129,6 +129,8 @@ button:disabled {
 .report-table th:nth-child(3) { width: 48px; }
 .report-table td:first-child, .report-score { text-align: center; }
 .report-score { font-weight: 700; }
+/* Deskripsi capaian terdiri dari beberapa paragraf (dipisah baris baru). */
+.report-score-sheet td:nth-child(4) { white-space: pre-line; }
 .report-group td { padding-block: 3px; background: #f4f6f7; font-weight: 700; }
 .report-empty-cell { height: 25mm; color: #687985; text-align: center !important; vertical-align: middle !important; }
 .report-guidance { margin: 5mm 0 0; padding: 3mm 4mm; border-left: 1mm solid #2ca77c; color: #5f6e77; background: #f2f8f6; font-size: 7.2pt; line-height: 1.45; }

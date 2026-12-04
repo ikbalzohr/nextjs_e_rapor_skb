@@ -198,7 +198,7 @@ export default function CurriculumView({
       </Card>
 
       <Notice icon={<BookOpenCheck size={18} />} title="Aturan penyusunan deskripsi">
-        Deskripsi capaian rapor mengambil TP dengan nilai tertinggi sebagai capaian paling kuat. TP bernilai di bawah 75 menjadi prioritas penguatan. Nilai 0 dianggap belum dinilai, bukan nilai capaian.
+        Deskripsi capaian rapor mengikuti narasi workbook Rapor SKB Buol: TP bernilai 85 ke atas, 71–84, dan 1–70 dikelompokkan menjadi paragraf capaian, penguatan, dan penilaian ASAS. Pembuka deskripsi mengikuti nilai akhir. Nilai 0 dianggap belum dinilai, bukan nilai capaian.
       </Notice>
     </Stack>
   );

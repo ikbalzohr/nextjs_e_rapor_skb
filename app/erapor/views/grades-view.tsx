@@ -43,12 +43,14 @@ type Props = {
   reportLocked: boolean;
   activeObjectives: AtpObjectiveRecord[];
   scoresForModule: (student: Student) => number[];
+  asasForStudent: (student: Student) => number;
   onProgramChange: (program: Program) => void;
   onPhaseChange: (phase: string) => void;
   onGradeChange: (grade: string) => void;
   onSubjectChange: (subjectCode: string) => void;
   onModuleChange: (moduleId: string) => void;
   onScoreChange: (studentId: number, objective: AtpObjectiveRecord, value: number) => void;
+  onAsasChange: (studentId: number, value: number) => void;
   onSaveScores: () => void | Promise<unknown>;
 };
 
@@ -75,12 +77,14 @@ export default function GradesView({
   reportLocked,
   activeObjectives,
   scoresForModule,
+  asasForStudent,
   onProgramChange,
   onPhaseChange,
   onGradeChange,
   onSubjectChange,
   onModuleChange,
   onScoreChange,
+  onAsasChange,
   onSaveScores,
 }: Props) {
   const saveLabel = savingScores
@@ -96,7 +100,7 @@ export default function GradesView({
       <PageHeader
         eyebrow="PAMONG / TUTOR"
         title="Input nilai per tujuan pembelajaran"
-        description="Nilai akhir dan deskripsi capaian dihitung dari TP yang benar-benar dinilai. Nilai 0 tidak masuk perhitungan rata-rata."
+        description="Nilai akhir mata pelajaran dihitung dari rata-rata TP yang dinilai ditambah nilai ASAS. Nilai 0 tidak masuk perhitungan rata-rata."
         actions={(
           <Badge variant={scoreSaveStatus === "error" ? "danger" : pendingScoreCount ? "warning" : "success"}>
             {savingScores ? <RefreshCw size={14} /> : scoreSaveStatus === "error" ? <CircleAlert size={14} /> : pendingScoreCount ? <FileSpreadsheet size={14} /> : <Check size={14} />}
@@ -181,11 +185,12 @@ export default function GradesView({
 
         {canInputActiveScope && programStudents.length ? (
           <TableShell>
-            <DataTable className="min-w-[860px]">
+            <DataTable className="min-w-[940px]">
               <thead>
                 <tr>
                   <th>Warga belajar</th>
                   {activeObjectives.map((objective) => <th key={objective.id}>{objective.code}</th>)}
+                  <th>ASAS</th>
                   <th>Nilai akhir</th>
                   <th>Status</th>
                 </tr>
@@ -221,6 +226,19 @@ export default function GradesView({
                           </td>
                         );
                       })}
+                      <td>
+                        <TextInput
+                          aria-label={`Nilai ASAS ${student.name}`}
+                          className="w-[70px] text-center font-semibold"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value={asasForStudent(student) > 0 ? asasForStudent(student) : ""}
+                          disabled={savingScores || !canInputActiveScope || reportLocked}
+                          onChange={(event) => onAsasChange(student.id, Number(event.target.value))}
+                        />
+                      </td>
                       <td><strong className="font-serif text-base text-app-ink">{finalScore || "-"}</strong></td>
                       <td><StatusBadge status={assessedCount === activeObjectives.length && assessedCount > 0 ? "Lengkap" : assessedCount > 0 ? "Berjalan" : "Belum mulai"} /></td>
                     </tr>
@@ -237,7 +255,7 @@ export default function GradesView({
 
         <div className="flex items-start gap-2 border-t border-app-border px-5 py-4 text-[11.5px] leading-5 text-app-muted md:px-6">
           <CircleAlert size={16} className="mt-0.5 shrink-0" />
-          Isi 0 untuk TP yang belum dinilai atau tidak diajarkan. Nilai 0 tidak dihitung dalam nilai akhir maupun rata-rata kelas.
+          Isi 0 untuk TP yang belum dinilai atau tidak diajarkan. Nilai 0 tidak dihitung dalam nilai akhir maupun rata-rata kelas. Nilai ASAS ikut menghitung nilai akhir mata pelajaran pada rapor dan menentukan paragraf ASAS pada deskripsi capaian.
         </div>
       </Card>
 

@@ -18,6 +18,7 @@ export type DriveTable =
   | "ATP_MODUL"
   | "TUJUAN_PEMBELAJARAN"
   | "NILAI"
+  | "NILAI_ASAS"
   | "KEHADIRAN_CATATAN"
   | "EKSTRAKURIKULER"
   | "KUNCI_RAPOR";

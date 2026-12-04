@@ -6,9 +6,10 @@ import MasterEditorModal from "./components/master-editor-modal";
 import { AppLoadError, AppLoadingState } from "./components/ui/app-state";
 import { ConfirmDialog, UnsavedChangesDialog } from "./components/ui/dialog";
 import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
+import { buildCompetencyDescription, type DescriptionPhase } from "./erapor/description";
 import EraporShell, { type AppToast } from "./erapor/erapor-shell";
 import { PACKAGE_C_CHOICE_CATALOG, curriculumForStudent } from "./erapor/report-utils";
-import { SCORE_MASTERY_THRESHOLD, defaultSettings, tpLabels } from "./erapor/static-data";
+import { defaultSettings, tpLabels } from "./erapor/static-data";
 import AttendanceView from "./erapor/views/attendance-view";
 import CurriculumView from "./erapor/views/curriculum-view";
 import DashboardView from "./erapor/views/dashboard-view";
@@ -89,6 +90,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [savingScores, setSavingScores] = useState(false);
   const [scoreSaveStatus, setScoreSaveStatus] = useState<"saved" | "dirty" | "error">("saved");
   const [pendingScores, setPendingScores] = useState<Record<string, ScoreDraft>>({});
+  const [pendingAsas, setPendingAsas] = useState<Record<string, number>>({});
   const [masterEditor, setMasterEditor] = useState<MasterEditor | null>(null);
   const [loadingPeriodData, setLoadingPeriodData] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -252,7 +254,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       (activeModule ? 0 : student.scores[index] ?? 0),
     );
   const programAverage = average(programStudents.map((student) => average(scoresForModule(student))));
-  const pendingScoreCount = Object.keys(pendingScores).length;
+  const pendingScoreCount = Object.keys(pendingScores).length + Object.keys(pendingAsas).length;
   const filteredStudents = students.filter((student) =>
     `${student.name} ${student.nisn} ${student.program} ${student.className}`.toLowerCase().includes(search.toLowerCase()),
   );
@@ -574,31 +576,74 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     setScoreSaveStatus("dirty");
   };
 
+  const updateAsas = (studentId: number, value: number) => {
+    if (reportLock.locked) {
+      showToast("Rapor periode ini sudah dikunci. Nilai tidak dapat diubah.");
+      return;
+    }
+    const normalizedAsas = Math.min(100, Math.max(0, value || 0));
+    const asasKey = `${studentId}:${effectiveSubjectCode}`;
+    setStudents((current) =>
+      current.map((student) => {
+        if (student.id !== studentId) return student;
+        return {
+          ...student,
+          asasMap: { ...(student.asasMap ?? {}), [effectiveSubjectCode]: normalizedAsas },
+        };
+      }),
+    );
+    setPendingAsas((current) => ({ ...current, [asasKey]: normalizedAsas }));
+    setScoreSaveStatus("dirty");
+  };
+
   const saveScores = async (): Promise<boolean> => {
     if (reportLock.locked) {
       showToast("Rapor periode ini sudah dikunci. Buka kunci sebelum menyimpan nilai.");
       return false;
     }
     const scoreItems = Object.values(pendingScores);
-    if (!scoreItems.length) {
+    const asasItems = Object.entries(pendingAsas).map(([key, score]) => {
+      const separatorIndex = key.indexOf(":");
+      return {
+        studentId: Number(key.slice(0, separatorIndex)),
+        subjectCode: key.slice(separatorIndex + 1),
+        score,
+      };
+    });
+    if (!scoreItems.length && !asasItems.length) {
       showToast("Tidak ada perubahan nilai yang perlu disimpan.");
       return true;
     }
     setSavingScores(true);
     setSyncState("saving");
     try {
-      const response = await fetch("/api/bootstrap", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "scores", scoreItems, ...loadedPeriod }),
-      });
-      const payload = await response.json().catch(() => ({})) as { error?: string; count?: number };
-      if (!response.ok) throw new Error(payload.error || "Nilai belum berhasil disimpan.");
-      setPendingScores({});
+      let savedCount = 0;
+      if (scoreItems.length) {
+        const response = await fetch("/api/bootstrap", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "scores", scoreItems, ...loadedPeriod }),
+        });
+        const payload = await response.json().catch(() => ({})) as { error?: string; count?: number };
+        if (!response.ok) throw new Error(payload.error || "Nilai belum berhasil disimpan.");
+        setPendingScores({});
+        savedCount += payload.count ?? scoreItems.length;
+      }
+      if (asasItems.length) {
+        const asasResponse = await fetch("/api/bootstrap", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "asas", asasItems, ...loadedPeriod }),
+        });
+        const asasPayload = await asasResponse.json().catch(() => ({})) as { error?: string; count?: number };
+        if (!asasResponse.ok) throw new Error(asasPayload.error || "Nilai ASAS belum berhasil disimpan.");
+        setPendingAsas({});
+        savedCount += asasPayload.count ?? asasItems.length;
+      }
       setScoreSaveStatus("saved");
       setLastSyncedAt(new Date().toISOString());
       setSyncState("saved");
-      showToast(`${payload.count ?? scoreItems.length} perubahan nilai berhasil disimpan ke database.`);
+      showToast(`${savedCount} perubahan nilai berhasil disimpan ke database.`);
       return true;
     } catch (error) {
       setScoreSaveStatus("error");
@@ -767,12 +812,14 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       reportLocked={reportLock.locked}
       activeObjectives={activeObjectives}
       scoresForModule={scoresForModule}
+      asasForStudent={(student) => student.asasMap?.[effectiveSubjectCode] ?? 0}
       onProgramChange={changeProgram}
       onPhaseChange={changePhase}
       onGradeChange={changeGrade}
       onSubjectChange={changeSubject}
       onModuleChange={changeModule}
       onScoreChange={updateScore}
+      onAsasChange={updateAsas}
       onSaveScores={saveScores}
     />
   );
@@ -814,13 +861,14 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     />
   );
 
+  // Nilai akhir dan deskripsi capaian mengikuti narasi workbook Rapor
+  // SKB Buol (lihat app/erapor/description.ts): rata-rata TP yang dinilai
+  // ditambah ASAS sebagai komponen ke-7, tanpa pembulatan ke bilangan
+  // bulat; deskripsi disusun per banda TP (85 / 71-84 / 1-70) ditambah
+  // paragraf ASAS, dengan pembuka mengikuti nilai akhir.
   const reportScores = useMemo(() => {
     const sourceSubjects = curriculumForStudent(selectedStudent);
     const semesterLabel = loadedPeriod.semester === 1 ? "Ganjil" : "Genap";
-    const normalizeObjectiveText = (value: string) => {
-      const cleaned = value.trim().replace(/[.!?]+$/, "");
-      return cleaned ? `${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1)}` : "";
-    };
 
     return sourceSubjects.map((subject) => {
       const sourceCodes = subject.sourceCodes ?? [subject.code];
@@ -831,36 +879,27 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           && module.semester === semesterLabel)
         .flatMap((module) => module.objectives.map((objective) => ({ objective, subjectCode: module.subjectCode })))
         .filter((item, index, items) => items.findIndex((candidate) => candidate.objective.id === item.objective.id && candidate.subjectCode === item.subjectCode) === index);
-      const scoredObjectives = objectives
-        .map((item) => ({ ...item, score: selectedStudent.scoreMap?.[`${item.subjectCode}:${item.objective.id}`] ?? 0 }))
-        .filter((item) => item.score > 0);
-      const score = scoredObjectives.length
-        ? Math.round(scoredObjectives.reduce((total, item) => total + item.score, 0) / scoredObjectives.length)
+      // ASAS disimpan per kode mapel sumber; untuk mata pelajaran gabungan
+      // (mis. IPA/IPS Fase E) dipakai rata-rata ASAS kode-kode sumbernya.
+      const asasValues = sourceCodes
+        .map((code) => selectedStudent.asasMap?.[code] ?? 0)
+        .filter((value) => value > 0);
+      const asas = asasValues.length
+        ? Math.round((asasValues.reduce((total, value) => total + value, 0) / asasValues.length) * 10) / 10
         : null;
+      const { score, description } = buildCompetencyDescription({
+        phase: selectedStudent.phase as DescriptionPhase,
+        objectives: objectives.map((item) => ({
+          description: item.objective.description,
+          score: selectedStudent.scoreMap?.[`${item.subjectCode}:${item.objective.id}`] ?? 0,
+        })),
+        asas,
+        empowerment: subject.groupName === "Pemberdayaan dan Keterampilan",
+        empowermentLabel: subject.name === "Keterampilan" ? "keterampilan" : "pemberdayaan",
+      });
 
-      if (!scoredObjectives.length) {
+      if (score === null) {
         return { subject: subject.name, code: subject.code, groupName: subject.groupName, score, description: "Nilai dan deskripsi capaian belum diinput oleh pamong/tutor pengampu." };
-      }
-
-      const strongest = [...scoredObjectives].sort((a, b) =>
-        b.score - a.score || a.objective.objectiveOrder - b.objective.objectiveOrder,
-      )[0];
-      const improvement = [...scoredObjectives]
-        .filter((item) => item.score < SCORE_MASTERY_THRESHOLD)
-        .sort((a, b) => a.score - b.score || a.objective.objectiveOrder - b.objective.objectiveOrder)[0] ?? null;
-      const strengthText = normalizeObjectiveText(strongest.objective.description);
-      const improvementText = improvement ? normalizeObjectiveText(improvement.objective.description) : "";
-
-      let description: string;
-      if (strongest.score >= SCORE_MASTERY_THRESHOLD) {
-        description = `Menunjukkan penguasaan yang baik dalam ${strengthText}.`;
-        if (improvement && improvement.objective.id !== strongest.objective.id) {
-          description += ` Perlu penguatan dalam ${improvementText}.`;
-        }
-      } else if (improvement && improvement.objective.id !== strongest.objective.id) {
-        description = `Capaian terbaik saat ini terlihat pada ${strengthText}. Perlu penguatan dalam ${improvementText}.`;
-      } else {
-        description = `Perlu penguatan dalam ${improvementText || strengthText}.`;
       }
 
       return { subject: subject.name, code: subject.code, groupName: subject.groupName, score, description };

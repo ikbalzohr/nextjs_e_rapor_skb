@@ -240,7 +240,7 @@ export default function ReportsView({
                 {(index === 0 || row.groupName !== rows[index - 1]?.groupName) && <tr className="report-group" key={`${row.code}-group`}><td colSpan={4}>{row.groupName === "Pemberdayaan dan Keterampilan" ? "Muatan Pemberdayaan dan Keterampilan (Kokurikuler)" : row.groupName}</td></tr>}
                 <tr key={row.code}><td>{startNumber + index + 1}</td><td>{row.subject}</td><td className="report-score">{row.score ?? "-"}</td><td>{row.description}</td></tr>
               </Fragment>)}</tbody></table>
-              <p className="report-guidance">Deskripsi diambil dari TP yang dinilai pada kelas dan semester aktif. TP tertinggi mewakili capaian paling kuat; TP di bawah 75 ditampilkan sebagai kompetensi yang perlu penguatan.</p>
+              <p className="report-guidance">Deskripsi disusun dari seluruh TP yang dinilai pada kelas dan semester aktif serta nilai ASAS: TP bernilai 85 ke atas, 71–84, dan 1–70 dikelompokkan dalam paragraf capaian, dan paragraf ASAS mengikuti nilai ASAS. Pembuka deskripsi mengikuti nilai akhir mata pelajaran.</p>
               <footer className="report-page-footer"><span>E-Rapor SKB Buol - Kurikulum Merdeka</span><span>{selectedStudent.name} - Halaman {pageIndex + 1} nilai</span></footer>
             </article>;
           })}

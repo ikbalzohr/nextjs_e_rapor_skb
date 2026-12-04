@@ -73,6 +73,18 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
   }
   const objectiveById = new Map((data.TUJUAN_PEMBELAJARAN ?? []).map((row) => [text(row.tp_id), row]));
 
+  // Nilai ASAS per peserta per mata pelajaran (komponen ke-7 nilai akhir).
+  const asasMaps = new Map<string, Record<string, number>>();
+  for (const row of data.NILAI_ASAS ?? []) {
+    const participantId = text(row.peserta_id);
+    const subjectCode = text(row.kode_mapel);
+    const value = numberValue(row.nilai);
+    if (!participantId || !subjectCode || !(value > 0)) continue;
+    const map = asasMaps.get(participantId) ?? {};
+    map[subjectCode] = value;
+    asasMaps.set(participantId, map);
+  }
+
   const scoreArrays = new Map<string, number[]>();
   const scoreMaps = new Map<string, Record<string, number>>();
   for (const score of data.NILAI ?? []) {
@@ -186,6 +198,7 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
       extracurricular: extracurricularByStudent.get(text(row.peserta_id)) ?? [],
       scores: scoreArrays.get(text(row.peserta_id)) ?? [0, 0, 0, 0],
       scoreMap: scoreMaps.get(text(row.peserta_id)) ?? {},
+      asasMap: asasMaps.get(text(row.peserta_id)) ?? {},
     };
   }).filter(Boolean);
 

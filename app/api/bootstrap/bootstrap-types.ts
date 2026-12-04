@@ -28,12 +28,19 @@ export type IncomingScore = {
   score: number;
 };
 
+export type IncomingAsas = {
+  studentId: number;
+  subjectCode: string;
+  score: number;
+};
+
 export type BootstrapAction =
   | "import"
   | "sync"
   | "attendance"
   | "score"
   | "scores"
+  | "asas"
   | "settings"
   | "staffPeriod"
   | "homeroomAccess"
@@ -68,6 +75,7 @@ export type BootstrapBody = {
   tpId?: string;
   score?: number;
   scoreItems?: IncomingScore[];
+  asasItems?: IncomingAsas[];
   electiveSubjectCodes?: string[];
   classGroupId?: number;
   userId?: number;
