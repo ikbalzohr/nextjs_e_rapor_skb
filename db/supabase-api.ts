@@ -254,6 +254,20 @@ export async function supabaseBootstrap(academicYear: string, semester: number) 
   const tables = Object.keys(tableNames) as DriveTable[];
   const entries = await Promise.all(tables.map(async (table) => {
     const filters = periodScopedTables.has(table) ? { periode_id: currentPeriodId } : {};
+    // NILAI_ASAS adalah tabel baru: bila migrasinya belum diterapkan di
+    // proyek Supabase, jangan sampai seluruh bootstrap gagal — ASAS
+    // dianggap belum ada sampai tabelnya tersedia.
+    if (table === "NILAI_ASAS") {
+      try {
+        return [table, await supabaseList(table, filters)] as const;
+      } catch (error) {
+        if (error instanceof Error && /404|PGRST205|could not find the table/i.test(error.message)) {
+          console.warn("Tabel nilai_asas belum tersedia; nilai ASAS dianggap kosong.");
+          return [table, []] as const;
+        }
+        throw error;
+      }
+    }
     return [table, await supabaseList(table, filters)] as const;
   }));
   return {
