@@ -6,7 +6,7 @@ import MasterEditorModal from "./components/master-editor-modal";
 import { AppLoadError, AppLoadingState } from "./components/ui/app-state";
 import { ConfirmDialog, UnsavedChangesDialog } from "./components/ui/dialog";
 import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
-import { buildCompetencyDescription, type DescriptionPhase } from "./erapor/description";
+import { buildCompetencyDescription, finalScore as computeFinalScore, type DescriptionPhase } from "./erapor/description";
 import EraporShell, { type AppToast } from "./erapor/erapor-shell";
 import { PACKAGE_C_CHOICE_CATALOG, curriculumForStudent } from "./erapor/report-utils";
 import { defaultSettings, tpLabels } from "./erapor/static-data";
@@ -253,7 +253,11 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       student.scoreMap?.[`${effectiveSubjectCode}:${objective.objectiveOrder}`] ??
       (activeModule ? 0 : student.scores[index] ?? 0),
     );
-  const programAverage = average(programStudents.map((student) => average(scoresForModule(student))));
+  // Rerata kelas memakai rumus yang sama dengan rapor: rata-rata TP yang
+  // dinilai ditambah ASAS sebagai komponen ke-7 bila ASAS terisi.
+  const programAverage = average(programStudents.map((student) =>
+    computeFinalScore(scoresForModule(student), student.asasMap?.[effectiveSubjectCode] ?? null) ?? 0,
+  ));
   const pendingScoreCount = Object.keys(pendingScores).length + Object.keys(pendingAsas).length;
   const filteredStudents = students.filter((student) =>
     `${student.name} ${student.nisn} ${student.program} ${student.className}`.toLowerCase().includes(search.toLowerCase()),

@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Users,
 } from "lucide-react";
-import { average } from "../assignment-utils";
+import { finalScore as computeFinalScore } from "../description";
 import { StatusBadge } from "../status-ui";
 import { SCORE_MASTERY_THRESHOLD } from "../static-data";
 import { Badge, Button, Card, EmptyState, cn } from "../../components/ui/primitives";
@@ -199,7 +199,10 @@ export default function GradesView({
                 {programStudents.map((student) => {
                   const moduleScores = scoresForModule(student);
                   const assessedCount = moduleScores.filter((score) => score > 0).length;
-                  const finalScore = average(moduleScores);
+                  // Nilai akhir grid memakai rumus yang sama dengan rapor:
+                  // rata-rata TP yang dinilai ditambah ASAS sebagai
+                  // komponen ke-7 (hanya bila ASAS terisi), maks. 1 desimal.
+                  const finalScore = computeFinalScore(moduleScores, asasForStudent(student)) ?? 0;
                   return (
                     <tr key={student.id}>
                       <td>

@@ -303,24 +303,16 @@ export default function SettingsView({
             <div>
               <h3 className="font-serif text-lg font-semibold tracking-[-0.025em] text-app-ink">Formula nilai akhir</h3>
               <p className="mt-1 text-[12.5px] leading-5 text-app-muted">
-                Formula dapat diatur per mapel tanpa mengubah nilai sumber.
+                Nilai akhir dihitung sebagai rata-rata nilai TP yang dinilai ditambah nilai ASAS sebagai komponen ke-7. Tidak ada pembobotan.
               </p>
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-app-border">
-            <div className="flex items-center justify-between border-b border-app-border px-4 py-3 text-[13px]">
-              <span className="text-app-muted">Asesmen formatif</span>
-              <strong className="text-app-ink">40%</strong>
-            </div>
-            <div className="flex items-center justify-between border-b border-app-border px-4 py-3 text-[13px]">
-              <span className="text-app-muted">Asesmen sumatif</span>
-              <strong className="text-app-ink">60%</strong>
-            </div>
-            <div className="flex items-center justify-between bg-app-accent-soft px-4 py-3 text-[13px]">
-              <span className="font-semibold text-app-navy">Total bobot</span>
-              <strong className="text-app-navy">100%</strong>
-            </div>
+          <div className="grid gap-2 rounded-xl border border-app-border bg-app-surface-muted/35 p-4 text-[12.5px] leading-6 text-app-muted">
+            <p><strong className="text-app-ink">Rumus:</strong> nilai akhir = rata-rata TP yang dinilai + ASAS (bila ASAS terisi).</p>
+            <p><strong className="text-app-ink">Tanpa bobot:</strong> tidak ada pembagian formatif 40% / sumatif 60% dalam perhitungan aplikasi.</p>
+            <p><strong className="text-app-ink">Nilai 0</strong> berarti TP belum dinilai dan tidak masuk rata-rata.</p>
+            <p><strong className="text-app-ink">Deskripsi capaian:</strong> pembuka paragraf mengikuti nilai akhir (≥85 sangat baik, ≥75 baik, ≥71 cukup, &lt;71 masih memerlukan pendampingan), ditambah paragraf ASAS bila ASAS terisi.</p>
           </div>
 
           <p className="mt-4 flex items-start gap-2 text-[11.5px] leading-5 text-app-muted">
