@@ -8,12 +8,14 @@ import {
   FileText,
   GraduationCap,
   LockKeyhole,
+  PencilLine,
+  Plus,
   ShieldCheck,
 } from "lucide-react";
 import { useState } from "react";
 import { bookSources, cpRows } from "../static-data";
 import { ProgramPill, StatusBadge } from "../status-ui";
-import { Badge, Card, EmptyState } from "../../components/ui/primitives";
+import { Badge, Button, Card, EmptyState } from "../../components/ui/primitives";
 import { Field, SelectInput, TextInput } from "../../components/ui/controls";
 import { Notice, PageHeader, SectionHeader, Stack } from "../../components/ui/surfaces";
 import { DataTable, TableShell } from "../../components/ui/table";
@@ -36,6 +38,10 @@ type Props = {
   subjectOptions: SubjectOption[];
   semesterLabel: "Ganjil" | "Genap";
   moduleOptions: AtpModuleRecord[];
+  // Khusus admin: tambah dan edit TP. Guru dan wali kelas hanya melihat.
+  canManageTp: boolean;
+  onAddObjective: () => void;
+  onEditObjective: (objective: AtpObjectiveRecord) => void;
   onProgramChange: (program: Program) => void;
   onPhaseChange: (phase: string) => void;
   onGradeChange: (grade: string) => void;
@@ -58,6 +64,9 @@ export default function CurriculumView({
   subjectOptions,
   semesterLabel,
   moduleOptions,
+  canManageTp,
+  onAddObjective,
+  onEditObjective,
   onProgramChange,
   onPhaseChange,
   onGradeChange,
@@ -161,7 +170,14 @@ export default function CurriculumView({
         <SectionHeader
           eyebrow="ATP E-PERANGKAT TERHUBUNG"
           title="Bank tujuan pembelajaran Fase A-F"
-          meta={<Badge variant="blue">{activeObjectives.length} TP pada bab terpilih</Badge>}
+          meta={(
+            <span className="flex items-center gap-2">
+              <Badge variant="blue">{activeObjectives.length} TP pada bab terpilih</Badge>
+              {canManageTp && activeModule ? (
+                <Button size="sm" variant="primary" onClick={onAddObjective}><Plus size={15} /> Tambah TP</Button>
+              ) : null}
+            </span>
+          )}
         />
 
         <div className="grid gap-4 border-b border-app-border p-5 md:grid-cols-2 xl:grid-cols-3">
@@ -184,10 +200,21 @@ export default function CurriculumView({
             </div>
             <TableShell>
               <DataTable>
-                <thead><tr><th>Kode TP</th><th>Tujuan pembelajaran sesuai ATP</th><th>Alokasi</th></tr></thead>
+                <thead><tr><th>Kode TP</th><th>Tujuan pembelajaran sesuai ATP</th><th>Alokasi</th>{canManageTp ? <th>Aksi</th> : null}</tr></thead>
                 <tbody>
                   {activeObjectives.map((objective) => (
-                    <tr key={objective.id}><td><strong>{objective.code}</strong></td><td>{objective.description}</td><td>{objective.jp ? `${objective.jp} JP` : "-"}</td></tr>
+                    <tr key={objective.id}>
+                      <td><strong>{objective.code}</strong></td>
+                      <td>{objective.description}</td>
+                      <td>{objective.jp ? `${objective.jp} JP` : "-"}</td>
+                      {canManageTp ? (
+                        <td>
+                          <Button variant="ghost" size="icon" onClick={() => onEditObjective(objective)} aria-label={`Edit ${objective.code}`} title={`Edit ${objective.code}`}>
+                            <PencilLine size={16} />
+                          </Button>
+                        </td>
+                      ) : null}
+                    </tr>
                   ))}
                 </tbody>
               </DataTable>

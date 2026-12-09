@@ -3,6 +3,7 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { StaffRecord } from "./components/staff-master-table";
 import MasterEditorModal from "./components/master-editor-modal";
+import TpEditorModal, { type TpEditorState } from "./components/tp-editor-modal";
 import { AppLoadError, AppLoadingState } from "./components/ui/app-state";
 import { ConfirmDialog, UnsavedChangesDialog } from "./components/ui/dialog";
 import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
@@ -101,6 +102,8 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   // perubahan kehadiran yang belum disimpan (temuan 12).
   const [attendanceBaseline, setAttendanceBaseline] = useState<Record<number, { sick: number; permit: number; absent: number; note: string }>>({});
   const [masterEditor, setMasterEditor] = useState<MasterEditor | null>(null);
+  // Editor tambah / edit Tujuan Pembelajaran (khusus admin).
+  const [tpEditor, setTpEditor] = useState<TpEditorState | null>(null);
   const [loadingPeriodData, setLoadingPeriodData] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -448,6 +451,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       setClassGroups(payload.classGroups ?? []);
       setSubjects(payload.subjects ?? []);
       setAssignments(payload.assignments ?? []);
+      // Bank TP ikut dimuat ulang supaya TP yang baru ditambah atau diubah
+      // langsung tampil di Kurikulum dan di kartu TP Input Nilai.
+      if (payload.atpModules) setAtpModules(payload.atpModules);
       setReportLock(payload.reportLock ?? { locked: false, lockedBy: "", lockedAt: "", note: "" });
       setDatabaseConnected(Boolean(payload.database?.connected));
       setDatabaseProvider(payload.database?.provider ?? "Database");
@@ -527,6 +533,84 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       // bila server tidak memberi pesan, pakai pesan umum.
       showToast(lastPersistErrorRef.current ?? "Data belum berhasil disimpan. Periksa kembali isian atau data ganda.", "danger");
     }
+  };
+
+  const setTpEditorField = (field: string, value: string | number) => setTpEditor((current) => current ? ({ ...current, [field]: value }) : current);
+
+  const openNewObjective = () => {
+    if (!activeModule) return;
+    // Kode awal mengikuti pola yang sudah ada: TP {bab}.{nomor berikut}.
+    setTpEditor({
+      moduleId: activeModule.moduleId,
+      code: `TP ${activeModule.moduleOrder}.${activeModule.objectives.length + 1}`,
+      description: "",
+      jp: 0,
+    });
+  };
+
+  const openEditObjective = (objective: AtpObjectiveRecord) => {
+    if (!activeModule) return;
+    setTpEditor({
+      id: objective.id,
+      moduleId: activeModule.moduleId,
+      code: objective.code,
+      description: objective.description,
+      jp: objective.jp,
+    });
+  };
+
+  const saveTpObjective = async () => {
+    if (!tpEditor) return;
+    const moduleId = tpEditor.moduleId.trim();
+    const code = tpEditor.code.trim();
+    const description = tpEditor.description.trim();
+    if (!moduleId) {
+      showToast("Pilih bab / unit ATP terlebih dahulu.", "danger");
+      return;
+    }
+    if (!code) {
+      showToast("Kode TP wajib diisi.", "danger");
+      return;
+    }
+    if (!description) {
+      showToast("Tujuan pembelajaran wajib diisi.", "danger");
+      return;
+    }
+    const targetModule = atpModules.find((item) => item.moduleId === moduleId);
+    if (!targetModule) {
+      showToast("Bab / unit ATP tidak ditemukan.", "danger");
+      return;
+    }
+    // Kode TP harus unik dalam bab yang sama (edit TP yang sama lolos).
+    const clash = targetModule.objectives.find((item) =>
+      item.code.trim().toLowerCase() === code.toLowerCase() && item.id !== tpEditor.id,
+    );
+    if (clash) {
+      showToast("Kode TP sudah digunakan pada bab ini.", "danger");
+      return;
+    }
+    setSaving(true);
+    const ok = await persist({
+      action: "upsertObjective",
+      objective: {
+        id: tpEditor.id,
+        moduleId,
+        code,
+        description,
+        jp: Math.max(0, Math.trunc(Number(tpEditor.jp) || 0)),
+      },
+      ...loadedPeriod,
+    });
+    if (ok) {
+      await refreshPeriodData();
+      // Pindah ke bab TP yang disimpan supaya hasilnya langsung terlihat.
+      setModuleId(moduleId);
+      setTpEditor(null);
+      showToast(tpEditor.id ? "Tujuan pembelajaran berhasil diperbarui." : "Tujuan pembelajaran berhasil ditambahkan.");
+    } else {
+      showToast(lastPersistErrorRef.current ?? "Tujuan pembelajaran belum berhasil disimpan.", "danger");
+    }
+    setSaving(false);
   };
 
   const removeMasterRecord = (kind: MasterEditorKind, id: number, label: string, extra?: Record<string, unknown>) => {
@@ -909,11 +993,27 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       subjectOptions={subjectOptions}
       semesterLabel={semesterLabel}
       moduleOptions={moduleOptions}
+      canManageTp={currentUser.role === "admin"}
+      onAddObjective={openNewObjective}
+      onEditObjective={openEditObjective}
       onProgramChange={changeProgram}
       onPhaseChange={changePhase}
       onGradeChange={changeGrade}
       onSubjectChange={changeSubject}
       onModuleChange={changeModule}
+    />
+  );
+
+  const renderTpEditor = () => (
+    <TpEditorModal
+      editor={tpEditor}
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      saving={saving}
+      modules={moduleOptions.map((item) => ({ moduleId: item.moduleId, moduleOrder: item.moduleOrder, moduleTitle: item.moduleTitle, subject: item.subject }))}
+      onClose={() => setTpEditor(null)}
+      onFieldChange={setTpEditorField}
+      onSave={saveTpObjective}
     />
   );
 
@@ -1259,6 +1359,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       overlay={(
         <>
           {renderMasterEditor()}
+          {renderTpEditor()}
           <ConfirmDialog
             open={Boolean(confirmRequest)}
             title={confirmRequest?.title ?? ""}

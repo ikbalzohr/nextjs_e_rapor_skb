@@ -9,6 +9,7 @@ import {
   driveUpsert,
   entityId,
   nextNumericId,
+  numberValue,
   numericId,
   text,
   type DriveOperation,
@@ -38,6 +39,7 @@ export const ADMIN_ONLY_ACTIONS = new Set([
   "deleteSubject",
   "upsertAssignment",
   "deleteAssignment",
+  "upsertObjective",
   "reportLock",
 ]);
 
@@ -401,6 +403,59 @@ export async function handleAdminAction(
       diubah_pada: new Date().toISOString(),
     }, ["penugasan_id"], operationContext);
     return Response.json({ ok: true });
+  }
+
+  // Tambah / edit satu Tujuan Pembelajaran (TP) pada sebuah bab ATP.
+  // TP tersimpan di tabel tujuan_pembelajaran; babnya harus sudah ada di
+  // tabel atp_modul. Kode TP wajib unik dalam bab yang sama.
+  if (body.action === "upsertObjective" && body.objective) {
+    const moduleRow = (data.ATP_MODUL ?? []).find((row) => text(row.modul_id) === text(body.objective?.moduleId));
+    if (!moduleRow) return Response.json({ error: "Bab / unit ATP tidak ditemukan." }, { status: 400 });
+    const code = text(body.objective.code).trim();
+    const description = text(body.objective.description).trim();
+    if (!code) return Response.json({ error: "Kode TP wajib diisi." }, { status: 400 });
+    if (!description) return Response.json({ error: "Tujuan pembelajaran wajib diisi." }, { status: 400 });
+    const jp = Math.max(0, numberValue(body.objective.jp));
+    const moduleObjectives = (data.TUJUAN_PEMBELAJARAN ?? []).filter((row) => text(row.modul_id) === text(moduleRow.modul_id));
+    const codeClash = moduleObjectives.find((row) =>
+      text(row.kode_tp).trim().toLowerCase() === code.toLowerCase()
+      && text(row.tp_id) !== text(body.objective?.id),
+    );
+    if (codeClash) return Response.json({ error: "Kode TP sudah digunakan pada bab ini." }, { status: 400 });
+    const existing = body.objective.id
+      ? moduleObjectives.find((row) => text(row.tp_id) === text(body.objective?.id))
+      : undefined;
+    if (body.objective.id && !existing) {
+      return Response.json({ error: "Tujuan pembelajaran tidak ditemukan." }, { status: 404 });
+    }
+    // tp_id mengikuti pola data yang sudah ada: {kode_mapel}-{nomor},
+    // mis. A-BIND-16. Nomor diambil dari yang terbesar untuk mapel itu.
+    let tpId = text(existing?.tp_id);
+    if (!tpId) {
+      const subjectCode = text(moduleRow.kode_mapel);
+      const taken = new Set((data.TUJUAN_PEMBELAJARAN ?? []).map((row) => text(row.tp_id)));
+      let suffix = Math.max(0, ...(data.TUJUAN_PEMBELAJARAN ?? [])
+        .map((row) => text(row.tp_id))
+        .filter((id) => id.startsWith(`${subjectCode}-`))
+        .map((id) => Number(id.slice(subjectCode.length + 1)))
+        .filter((n) => Number.isFinite(n)));
+      do {
+        suffix += 1;
+        tpId = `${subjectCode}-${suffix}`;
+      } while (taken.has(tpId));
+    }
+    const order = existing
+      ? numberValue(existing.urutan_tp)
+      : Math.max(0, ...moduleObjectives.map((row) => numberValue(row.urutan_tp))) + 1;
+    await driveUpsert("TUJUAN_PEMBELAJARAN", {
+      tp_id: tpId,
+      modul_id: text(moduleRow.modul_id),
+      urutan_tp: order,
+      kode_tp: code,
+      deskripsi_tp: description,
+      jp,
+    }, ["tp_id"], operationContext);
+    return Response.json({ ok: true, tpId, moduleId: text(moduleRow.modul_id) });
   }
 
   return null;
