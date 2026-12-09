@@ -17,6 +17,7 @@ type Props = {
   search: string;
   program: Program;
   reportLocked: boolean;
+  pendingCount: number;
   onSearchChange: (search: string) => void;
   onProgramChange: (program: Program) => void;
   onAttendanceChange: (studentId: number, key: AttendanceKey, value: number) => void;
@@ -31,6 +32,7 @@ export default function AttendanceView({
   search,
   program,
   reportLocked,
+  pendingCount,
   onSearchChange,
   onProgramChange,
   onAttendanceChange,
@@ -46,9 +48,9 @@ export default function AttendanceView({
         title="Kehadiran dan catatan perkembangan"
         description={`Lengkapi data nonmapel untuk ${academicYear} - Semester ${semester}.`}
         actions={(
-          <Button variant="primary" onClick={() => void onSave()} disabled={reportLocked}>
+          <Button variant="primary" onClick={() => void onSave()} disabled={reportLocked || pendingCount === 0}>
             {reportLocked ? <LockKeyhole size={17} /> : <Check size={17} />}
-            {reportLocked ? "Periode terkunci" : "Simpan perubahan"}
+            {reportLocked ? "Periode terkunci" : pendingCount > 0 ? `Simpan perubahan (${pendingCount})` : "Tidak ada perubahan"}
           </Button>
         )}
       />

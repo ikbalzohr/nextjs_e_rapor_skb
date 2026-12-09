@@ -91,6 +91,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [scoreSaveStatus, setScoreSaveStatus] = useState<"saved" | "dirty" | "error">("saved");
   const [pendingScores, setPendingScores] = useState<Record<string, ScoreDraft>>({});
   const [pendingAsas, setPendingAsas] = useState<Record<string, number>>({});
+  // Potret kehadiran terakhir yang tersimpan di server, untuk menandai
+  // perubahan kehadiran yang belum disimpan (temuan 12).
+  const [attendanceBaseline, setAttendanceBaseline] = useState<Record<number, { sick: number; permit: number; absent: number; note: string }>>({});
   const [masterEditor, setMasterEditor] = useState<MasterEditor | null>(null);
   const [loadingPeriodData, setLoadingPeriodData] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -115,6 +118,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       .then((payload) => {
         if (!active || !payload) return;
         setStudents(payload.students ?? []);
+        setAttendanceBaseline(snapshotAttendance(payload.students ?? []));
         setStaff(payload.staff ?? []);
         setClassGroups(payload.classGroups ?? []);
         setSubjects(payload.subjects ?? []);
@@ -259,6 +263,20 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     computeFinalScore(scoresForModule(student), student.asasMap?.[effectiveSubjectCode] ?? null) ?? 0,
   ));
   const pendingScoreCount = Object.keys(pendingScores).length + Object.keys(pendingAsas).length;
+  const pendingAttendanceCount = useMemo(
+    () => students.filter((student) => {
+      const baseline = attendanceBaseline[student.id];
+      return !baseline
+        || baseline.sick !== student.sick
+        || baseline.permit !== student.permit
+        || baseline.absent !== student.absent
+        || baseline.note !== student.note;
+    }).length,
+    [students, attendanceBaseline],
+  );
+  const snapshotAttendance = (list: Student[]) => Object.fromEntries(
+    list.map((student) => [student.id, { sick: student.sick, permit: student.permit, absent: student.absent, note: student.note }]),
+  );
   const filteredStudents = students.filter((student) =>
     `${student.name} ${student.nisn} ${student.program} ${student.className}`.toLowerCase().includes(search.toLowerCase()),
   );
@@ -394,6 +412,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       }
       const payload = await response.json();
       setStudents(payload.students ?? []);
+      setAttendanceBaseline(snapshotAttendance(payload.students ?? []));
       setStaff(payload.staff ?? []);
       setClassGroups(payload.classGroups ?? []);
       setSubjects(payload.subjects ?? []);
@@ -904,6 +923,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       search={search}
       program={program}
       reportLocked={reportLock.locked}
+      pendingCount={pendingAttendanceCount}
       onSearchChange={setSearch}
       onProgramChange={setProgram}
       onAttendanceChange={(studentId, key, value) => setStudents((items) => items.map((item) => item.id === studentId ? { ...item, [key]: Math.max(0, Math.trunc(Number.isFinite(value) ? value : 0)) } : item))}
@@ -914,6 +934,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           return;
         }
         const ok = await persist({ action: "attendance", students, ...loadedPeriod });
+        if (ok) setAttendanceBaseline(snapshotAttendance(students));
         showToast(ok ? "Catatan dan kehadiran periode aktif berhasil disimpan." : "Catatan dan kehadiran belum berhasil disimpan.");
       }}
     />

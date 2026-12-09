@@ -38,7 +38,6 @@ type Props = {
   atpModules: AtpModuleRecord[];
   semester: number;
   onReportLockChange: (locked: boolean) => void | Promise<void>;
-  onToast: (message: string) => void;
 };
 
 function lockTime(value: string) {
@@ -66,7 +65,6 @@ export default function HomeroomView({
   atpModules,
   semester,
   onReportLockChange,
-  onToast,
 }: Props) {
   const [query, setQuery] = useState("");
 
@@ -279,13 +277,7 @@ export default function HomeroomView({
         {canManageLock ? (
           <Button
             variant={reportLock.locked ? "secondary" : "primary"}
-            onClick={() => {
-              if (!reportLock.locked && !verificationReady) {
-                onToast("Periode belum dapat dikunci karena data rapor masih belum lengkap.");
-                return;
-              }
-              void onReportLockChange(!reportLock.locked);
-            }}
+            onClick={() => void onReportLockChange(!reportLock.locked)}
             disabled={saving || (!reportLock.locked && !verificationReady)}
             title={!reportLock.locked && !verificationReady ? "Lengkapi seluruh data rapor sebelum mengunci periode." : undefined}
           >
