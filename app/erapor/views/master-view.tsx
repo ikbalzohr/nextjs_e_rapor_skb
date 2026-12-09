@@ -58,7 +58,6 @@ type Props = {
   onHomeroomAccessChange: (item: StaffRecord, open: boolean) => void | Promise<void>;
   onHomeroomChange: (classGroupId: number, userId: number) => void | Promise<void>;
   onTeachingAssignmentChange: (assignmentId: number, userId: number) => void | Promise<void>;
-  onToast: (message: string) => void;
 };
 
 const tabs: MasterTab[] = ["Peserta Didik", "Pamong/Tutor", "Rombel", "Mata Pelajaran", "Penugasan"];
@@ -105,9 +104,25 @@ export default function MasterView({
   onHomeroomAccessChange,
   onHomeroomChange,
   onTeachingAssignmentChange,
-  onToast,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const downloadStudentTemplate = () => {
+    const lines = [
+      "NISN,Nama,Program,Kelas,Jenis Kelamin",
+      "3191234567,Fajrin,Paket A,VI,L",
+      "3191234568,Nurlin,Paket A,VI,P",
+    ];
+    const blob = new Blob([`${lines.join("\n")}\n`], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "template-impor-peserta-didik.csv";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
   const count = masterTab === "Peserta Didik"
     ? filteredStudents.length
     : masterTab === "Pamong/Tutor"
@@ -189,7 +204,7 @@ export default function MasterView({
           />
           <div className="flex items-center gap-2">
             <Badge variant="neutral">{count} data</Badge>
-            <Button variant="ghost" size="icon" onClick={() => onSearchChange("")} aria-label="Segarkan pencarian"><RefreshCw size={17} /></Button>
+            <Button variant="ghost" size="icon" onClick={() => onSearchChange("")} aria-label="Bersihkan pencarian"><RefreshCw size={17} /></Button>
           </div>
         </Toolbar>
 
@@ -321,7 +336,7 @@ export default function MasterView({
         <Notice icon={<FileSpreadsheet size={20} />} title={`Format impor peserta didik untuk ${academicYear} - Semester ${semester}`}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span>Kolom: NISN, Nama, Program, Kelas, Jenis Kelamin. Pemisah koma atau titik koma didukung.</span>
-            <Button size="sm" variant="ghost" onClick={() => onToast("Template CSV akan disiapkan.")}><Download size={16} /> Unduh template</Button>
+            <Button size="sm" variant="ghost" onClick={downloadStudentTemplate}><Download size={16} /> Unduh template</Button>
           </div>
         </Notice>
       ) : (

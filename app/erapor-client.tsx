@@ -793,7 +793,6 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       onHomeroomAccessChange={updateHomeroomAccess}
       onHomeroomChange={updateHomeroom}
       onTeachingAssignmentChange={updateTeachingAssignment}
-      onToast={showToast}
     />
   );
 
@@ -818,7 +817,6 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       onGradeChange={changeGrade}
       onSubjectChange={changeSubject}
       onModuleChange={changeModule}
-      onToast={showToast}
     />
   );
 
@@ -868,7 +866,6 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       atpModules={atpModules}
       semester={loadedPeriod.semester}
       onReportLockChange={updateReportLock}
-      onToast={showToast}
     />
   );
 
@@ -900,32 +897,32 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   // ditambah ASAS sebagai komponen ke-7, tanpa pembulatan ke bilangan
   // bulat; deskripsi disusun per banda TP (85 / 71-84 / 1-70) ditambah
   // paragraf ASAS, dengan pembuka mengikuti nilai akhir.
-  const reportScores = useMemo(() => {
-    const sourceSubjects = curriculumForStudent(selectedStudent);
+  const buildReportScoresFor = (student: Student) => {
+    const sourceSubjects = curriculumForStudent(student);
     const semesterLabel = loadedPeriod.semester === 1 ? "Ganjil" : "Genap";
 
     return sourceSubjects.map((subject) => {
       const sourceCodes = subject.sourceCodes ?? [subject.code];
       const objectives = atpModules
         .filter((module) => sourceCodes.includes(module.subjectCode)
-          && module.phase === selectedStudent.phase
-          && module.grade === selectedStudent.className
+          && module.phase === student.phase
+          && module.grade === student.className
           && module.semester === semesterLabel)
         .flatMap((module) => module.objectives.map((objective) => ({ objective, subjectCode: module.subjectCode })))
         .filter((item, index, items) => items.findIndex((candidate) => candidate.objective.id === item.objective.id && candidate.subjectCode === item.subjectCode) === index);
       // ASAS disimpan per kode mapel sumber; untuk mata pelajaran gabungan
       // (mis. IPA/IPS Fase E) dipakai rata-rata ASAS kode-kode sumbernya.
       const asasValues = sourceCodes
-        .map((code) => selectedStudent.asasMap?.[code] ?? 0)
+        .map((code) => student.asasMap?.[code] ?? 0)
         .filter((value) => value > 0);
       const asas = asasValues.length
         ? Math.round((asasValues.reduce((total, value) => total + value, 0) / asasValues.length) * 10) / 10
         : null;
       const { score, description } = buildCompetencyDescription({
-        phase: selectedStudent.phase as DescriptionPhase,
+        phase: student.phase as DescriptionPhase,
         objectives: objectives.map((item) => ({
           description: item.objective.description,
-          score: selectedStudent.scoreMap?.[`${item.subjectCode}:${item.objective.id}`] ?? 0,
+          score: student.scoreMap?.[`${item.subjectCode}:${item.objective.id}`] ?? 0,
         })),
         asas,
         empowerment: subject.groupName === "Pemberdayaan dan Keterampilan",
@@ -938,7 +935,62 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
 
       return { subject: subject.name, code: subject.code, groupName: subject.groupName, score, description };
     });
-  }, [atpModules, loadedPeriod.semester, selectedStudent]);
+  };
+
+  const reportScores = useMemo(
+    () => buildReportScoresFor(selectedStudent),
+    [atpModules, loadedPeriod.semester, selectedStudent],
+  );
+
+  // Arsip rapor periode aktif: unduh snapshot JSON berisi daftar peserta
+  // didik, nilai akhir dan deskripsi capaian per mapel, kehadiran, serta
+  // status kunci rapor. File dibuat di perangkat pengguna, bukan sekadar
+  // pesan.
+  const [lastArchiveAt, setLastArchiveAt] = useState<string | null>(null);
+  const downloadReportArchive = () => {
+    const generatedAt = new Date().toISOString();
+    const snapshot = {
+      aplikasi: "E-Rapor SKB Buol",
+      dibuatPada: generatedAt,
+      dibuatOleh: currentUser.name,
+      periode: {
+        tahunAjaran: loadedPeriod.academicYear,
+        semester: loadedPeriod.semester,
+        label: loadedPeriod.semester === 1 ? "Ganjil" : "Genap",
+      },
+      raporTerkunci: {
+        terkunci: reportLock.locked,
+        dikunciOleh: reportLock.lockedBy,
+        dikunciPada: reportLock.lockedAt,
+        catatan: reportLock.note,
+      },
+      pesertaDidik: students.map((student) => ({
+        nisn: student.nisn,
+        nama: student.name,
+        program: student.program,
+        kelas: student.className,
+        fase: student.phase,
+        jenisKelamin: student.gender,
+        status: student.status,
+        kehadiran: { sakit: student.sick, izin: student.permit, tanpaKeterangan: student.absent },
+        catatanWaliKelas: student.note,
+        ekstrakurikuler: student.extracurricular ?? [],
+        mataPelajaranPilihan: student.electiveSubjectCodes ?? [],
+        nilai: buildReportScoresFor(student),
+      })),
+    };
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `arsip-rapor-${loadedPeriod.academicYear.replace("/", "-")}-semester-${loadedPeriod.semester}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    setLastArchiveAt(generatedAt);
+    showToast(`Arsip rapor ${loadedPeriod.academicYear} Semester ${loadedPeriod.semester} berhasil diunduh.`);
+  };
 
   const reportScorePages = useMemo(() => {
     const chunks: typeof reportScores[] = [];
@@ -1039,7 +1091,8 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       reportScorePages={reportScorePages}
       isFinalClass={isFinalClass}
       selectedHomeroom={selectedHomeroom}
-      onArchive={() => showToast("Rapor telah ditandai untuk arsip semester.")}
+      onArchive={downloadReportArchive}
+      lastArchiveAt={lastArchiveAt}
       onProgramChange={changeReportProgram}
       onStudentChange={(studentId) => {
         setSelectedStudentId(studentId);

@@ -8,12 +8,12 @@ import {
   FileText,
   GraduationCap,
   LockKeyhole,
-  RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+import { useState } from "react";
 import { bookSources, cpRows } from "../static-data";
 import { ProgramPill, StatusBadge } from "../status-ui";
-import { Badge, Button, Card, EmptyState } from "../../components/ui/primitives";
+import { Badge, Card, EmptyState } from "../../components/ui/primitives";
 import { Field, SelectInput, TextInput } from "../../components/ui/controls";
 import { Notice, PageHeader, SectionHeader, Stack } from "../../components/ui/surfaces";
 import { DataTable, TableShell } from "../../components/ui/table";
@@ -41,7 +41,6 @@ type Props = {
   onGradeChange: (grade: string) => void;
   onSubjectChange: (subjectCode: string) => void;
   onModuleChange: (moduleId: string) => void;
-  onToast: (message: string) => void;
 };
 
 export default function CurriculumView({
@@ -64,10 +63,13 @@ export default function CurriculumView({
   onGradeChange,
   onSubjectChange,
   onModuleChange,
-  onToast,
 }: Props) {
   const uniqueSources = new Set(atpModules.map((item) => item.sourceUrl).filter(Boolean)).size;
   const objectiveCount = atpModules.reduce((total, item) => total + item.objectives.length, 0);
+  const [bookQuery, setBookQuery] = useState("");
+  const filteredBooks = bookSources.filter((book) =>
+    book.subject.toLowerCase().includes(bookQuery.trim().toLowerCase()),
+  );
 
   return (
     <Stack>
@@ -76,9 +78,7 @@ export default function CurriculumView({
         title="Kurikulum, CP dan buku rujukan"
         description="Bank CP dan sumber deskripsi rapor dipetakan menurut program, fase, mapel dan kelas."
         actions={(
-          <Button onClick={() => onToast("Referensi diperiksa: CP 2026 adalah versi aktif.")}>
-            <RefreshCw size={17} /> Periksa pembaruan
-          </Button>
+          <span className="text-[12px] text-app-muted">CP 2026 adalah versi yang dipakai aplikasi ini.</span>
         )}
       />
 
@@ -135,22 +135,23 @@ export default function CurriculumView({
         <SectionHeader
           eyebrow="BUKU TERBARU DI GOOGLE DRIVE"
           title="Pasangan buku siswa dan buku panduan guru"
-          meta={<TextInput className="w-56" placeholder="Cari mapel..." aria-label="Cari mapel" />}
+          meta={<TextInput className="w-56" placeholder="Cari mapel..." aria-label="Cari mapel" value={bookQuery} onChange={(event) => setBookQuery(event.target.value)} />}
         />
         <TableShell>
           <DataTable>
-            <thead><tr><th>Mata pelajaran</th><th>Fase</th><th>Buku siswa</th><th>Buku guru</th><th>Versi</th><th /></tr></thead>
+            <thead><tr><th>Mata pelajaran</th><th>Fase</th><th>Buku siswa</th><th>Buku guru</th><th>Versi</th></tr></thead>
             <tbody>
-              {bookSources.map((book) => (
+              {filteredBooks.length ? filteredBooks.map((book) => (
                 <tr key={book.subject}>
                   <td><strong>{book.subject}</strong></td>
                   <td><Badge variant="blue">Fase {book.phases}</Badge></td>
                   <td>{book.student} dokumen</td>
                   <td>{book.teacher} dokumen</td>
                   <td><StatusBadge status={book.updated === "Revisi" ? "Siap" : "Lengkap"} /></td>
-                  <td><Button size="sm" variant="ghost" onClick={() => onToast(`Sumber ${book.subject} terverifikasi.`)}>Lihat sumber</Button></td>
                 </tr>
-              ))}
+              )) : (
+                <tr><td colSpan={5}>Tidak ada buku yang cocok dengan pencarian “{bookQuery}”.</td></tr>
+              )}
             </tbody>
           </DataTable>
         </TableShell>

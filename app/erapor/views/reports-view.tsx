@@ -61,6 +61,7 @@ type Props = {
   isFinalClass: boolean;
   selectedHomeroom: string;
   onArchive: () => void;
+  lastArchiveAt: string | null;
   onProgramChange: (program: Program) => void;
   onStudentChange: (studentId: number) => void;
   onToggleElective: (subjectCode: string) => void;
@@ -93,6 +94,7 @@ export default function ReportsView({
   isFinalClass,
   selectedHomeroom,
   onArchive,
+  lastArchiveAt,
   onProgramChange,
   onStudentChange,
   onToggleElective,
@@ -108,7 +110,14 @@ export default function ReportsView({
         className="no-print"
         actions={(
           <>
-            <Button onClick={onArchive} disabled={!reportStudents.length}><Download size={17} /> Arsipkan</Button>
+            <span className="flex flex-col items-end gap-1">
+              <Button onClick={onArchive} disabled={!reportStudents.length}><Download size={17} /> Arsipkan</Button>
+              {lastArchiveAt ? (
+                <small className="text-[11px] text-app-muted">
+                  Terakhir diarsipkan {new Date(lastArchiveAt).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                </small>
+              ) : null}
+            </span>
             <Button variant="primary" onClick={() => window.print()} disabled={!reportStudents.length}><Printer size={17} /> Cetak / Simpan PDF</Button>
           </>
         )}
