@@ -5,7 +5,7 @@
   text,
   type DriveOperation,
 } from "../../../../db/database";
-import { rowId, runOperations, upsertStudentOperations } from "../bootstrap-shared";
+import { extracurricularOperations, rowId, runOperations, upsertStudentOperations } from "../bootstrap-shared";
 import type { BootstrapBody, BootstrapServiceContext } from "../bootstrap-types";
 
 export async function handleStudentAction(
@@ -149,6 +149,11 @@ export async function handleStudentAction(
     }
     const result = upsertStudentOperations(student, data, currentPeriodId);
     operations.push(...result.operations);
+    // Kegiatan ekstrakurikuler hanya diganti lewat penyimpanan modal Data
+    // Master ("sync"); impor CSV dan kehadiran tidak menyentuh kegiatan lama.
+    if (body.action === "sync") {
+      operations.push(...extracurricularOperations(student, result.participantId, data, currentPeriodId));
+    }
   }
   await runOperations(operations, operationContext);
   return Response.json({ ok: true, saved: incoming.length - skipped, skipped });

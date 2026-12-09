@@ -224,7 +224,7 @@ export default function MasterView({
                       <td><StatusBadge status={student.status} /></td>
                       <td>
                         <div className="flex items-center gap-1">
-                          <Button size="icon" variant="ghost" aria-label={`Edit ${student.name}`} onClick={() => onEdit("student", { id: student.id, nisn: student.nisn, name: student.name, program: student.program, className: student.className, phase: student.phase, gender: student.gender, status: student.status, sick: student.sick, permit: student.permit, absent: student.absent, note: student.note })}><PencilLine size={16} /></Button>
+                          <Button size="icon" variant="ghost" aria-label={`Edit ${student.name}`} onClick={() => onEdit("student", { id: student.id, nisn: student.nisn, name: student.name, program: student.program, className: student.className, phase: student.phase, gender: student.gender, status: student.status, sick: student.sick, permit: student.permit, absent: student.absent, note: student.note, extracurricularText: (student.extracurricular ?? []).map((activity) => activity.name).join(", "), cocurricularDescription: student.cocurricularDescription ?? "" })}><PencilLine size={16} /></Button>
                           <Button size="icon" variant="danger" aria-label={`Hapus ${student.name}`} onClick={() => void onDelete("student", student.id, student.name)}><Trash2 size={15} /></Button>
                         </div>
                       </td>

@@ -3,7 +3,7 @@
 import { Check, X } from "lucide-react";
 import { DialogFrame } from "./ui/dialog";
 import { Button, Card } from "./ui/primitives";
-import { Field, SelectInput, TextInput } from "./ui/controls";
+import { Field, SelectInput, TextArea, TextInput } from "./ui/controls";
 import type { StaffRecord } from "./staff-master-table";
 
 export type MasterEditorKind = "student" | "staff" | "classGroup" | "subject" | "assignment";
@@ -90,6 +90,9 @@ export default function MasterEditorModal({
               <Field label="Fase"><SelectInput value={value("phase")} onChange={(event) => onFieldChange("phase", event.target.value)}>{["A", "B", "C", "D", "E", "F"].map((item) => <option key={item}>{item}</option>)}</SelectInput></Field>
               <Field label="Jenis kelamin"><SelectInput value={value("gender")} onChange={(event) => onFieldChange("gender", event.target.value)}><option value="L">Laki-laki</option><option value="P">Perempuan</option></SelectInput></Field>
               <Field label="Status"><SelectInput value={value("status")} onChange={(event) => onFieldChange("status", event.target.value)}><option>Aktif</option><option>Perlu dilengkapi</option></SelectInput></Field>
+              <Field label="Ekstrakurikuler"><TextInput value={value("extracurricularText")} onChange={(event) => onFieldChange("extracurricularText", event.target.value)} placeholder="Contoh: Pramuka, Sepak Bola" /></Field>
+              <div className="text-[11.5px] leading-5 text-app-muted">Pisahkan beberapa kegiatan dengan koma. Kegiatan tampil pada bagian C rapor.</div>
+              <Field label="Deskripsi capaian kokurikuler" className="md:col-span-2"><TextArea value={value("cocurricularDescription")} onChange={(event) => onFieldChange("cocurricularDescription", event.target.value)} placeholder="Deskripsi capaian kokurikuler untuk bagian B rapor. Kosongkan bila belum ada." /></Field>
             </>
           ) : null}
 

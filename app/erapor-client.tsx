@@ -411,7 +411,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   };
 
   const openNewEditor = () => {
-    if (masterTab === "Peserta Didik") setMasterEditor({ kind: "student", data: { nisn: "", name: "", program: "Paket A", className: "I", phase: "A", gender: "L", status: "Aktif" } });
+    if (masterTab === "Peserta Didik") setMasterEditor({ kind: "student", data: { nisn: "", name: "", program: "Paket A", className: "I", phase: "A", gender: "L", status: "Aktif", extracurricularText: "", cocurricularDescription: "" } });
     if (masterTab === "Pamong/Tutor") setMasterEditor({ kind: "staff", data: { name: "", nip: "", birthYear: "", position: "Pamong / Tutor", role: "teacher" } });
     if (masterTab === "Rombel") setMasterEditor({ kind: "classGroup", data: { code: "", program: "Paket A", className: "I", phase: "A", isActive: true } });
     if (masterTab === "Mata Pelajaran") setMasterEditor({ kind: "subject", data: { code: "", name: "", program: "Paket A", phase: "A-C", groupName: "Umum", isActive: true } });
@@ -424,7 +424,30 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     if (!masterEditor) return;
     setSaving(true);
     let payload: Record<string, unknown>;
-    if (masterEditor.kind === "student") payload = { action: "sync", student: { ...masterEditor.data, id: masterEditor.data.id || undefined, scores: [0, 0, 0, 0], sick: masterEditor.data.sick ?? 0, permit: masterEditor.data.permit ?? 0, absent: masterEditor.data.absent ?? 0, note: masterEditor.data.note ?? "" }, ...loadedPeriod };
+    if (masterEditor.kind === "student") {
+      const { extracurricularText, cocurricularDescription, ...studentData } = masterEditor.data;
+      const extracurricular = String(extracurricularText ?? "").split(",").map((name) => name.trim()).filter(Boolean)
+        .map((name) => ({ name, predicate: "", description: "" }));
+      payload = {
+        action: "sync",
+        student: {
+          ...studentData,
+          id: masterEditor.data.id || undefined,
+          scores: [0, 0, 0, 0],
+          sick: masterEditor.data.sick ?? 0,
+          permit: masterEditor.data.permit ?? 0,
+          absent: masterEditor.data.absent ?? 0,
+          note: masterEditor.data.note ?? "",
+          extracurricular,
+          // Deskripsi kokurikuler hanya dikirim bila diisi: kolomnya berasal
+          // dari migrasi 20261209130000 yang belum tentu sudah diterapkan.
+          ...(typeof cocurricularDescription === "string" && cocurricularDescription.trim()
+            ? { cocurricularDescription: cocurricularDescription.trim() }
+            : {}),
+        },
+        ...loadedPeriod,
+      };
+    }
     else if (masterEditor.kind === "staff") payload = { action: "upsertStaff", staff: masterEditor.data, ...loadedPeriod };
     else if (masterEditor.kind === "classGroup") payload = { action: "upsertClassGroup", classGroup: masterEditor.data, ...loadedPeriod };
     else if (masterEditor.kind === "subject") payload = { action: "upsertSubject", subject: masterEditor.data, ...loadedPeriod };
@@ -978,6 +1001,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         status: student.status,
         kehadiran: { sakit: student.sick, izin: student.permit, tanpaKeterangan: student.absent },
         catatanWaliKelas: student.note,
+        deskripsiKokurikuler: student.cocurricularDescription ?? "",
         ekstrakurikuler: student.extracurricular ?? [],
         mataPelajaranPilihan: student.electiveSubjectCodes ?? [],
         nilai: buildReportScoresFor(student),

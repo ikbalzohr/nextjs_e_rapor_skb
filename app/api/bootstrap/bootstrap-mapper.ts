@@ -196,6 +196,7 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
       note: text(attendance?.catatan_wali ?? periodRow.catatan_wali),
       electiveSubjectCodes: text(periodRow.mapel_pilihan).split(",").map((code) => code.trim()).filter(Boolean),
       extracurricular: extracurricularByStudent.get(text(row.peserta_id)) ?? [],
+      cocurricularDescription: text(periodRow.deskripsi_kokurikuler),
       scores: scoreArrays.get(text(row.peserta_id)) ?? [0, 0, 0, 0],
       scoreMap: scoreMaps.get(text(row.peserta_id)) ?? {},
       asasMap: asasMaps.get(text(row.peserta_id)) ?? {},

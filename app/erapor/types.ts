@@ -32,6 +32,9 @@ export type Student = {
   note: string;
   electiveSubjectCodes?: string[];
   extracurricular?: Array<{ name: string; predicate: string; description: string }>;
+  // Deskripsi capaian kokurikuler untuk bagian B rapor (kolom
+  // deskripsi_kokurikuler pada peserta_periode).
+  cocurricularDescription?: string;
 };
 
 export type AtpObjectiveRecord = {

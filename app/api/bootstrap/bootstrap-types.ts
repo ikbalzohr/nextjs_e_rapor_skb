@@ -18,6 +18,8 @@ export type IncomingStudent = {
   note?: string;
   scores?: number[];
   electiveSubjectCodes?: string[];
+  extracurricular?: Array<{ name: string; predicate?: string; description?: string }>;
+  cocurricularDescription?: string;
 };
 
 export type IncomingScore = {

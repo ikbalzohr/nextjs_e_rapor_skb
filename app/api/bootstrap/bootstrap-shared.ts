@@ -94,6 +94,11 @@ export function upsertStudentOperations(student: IncomingStudent, data: DriveBoo
         alpa: absent,
         catatan_wali: note,
         mapel_pilihan: student.electiveSubjectCodes?.join(",") ?? text(periodRow?.mapel_pilihan),
+        // Deskripsi kokurikuler hanya ditulis bila diisi: kolomnya berasal
+        // dari migrasi 20261209130000 dan belum tentu sudah diterapkan di
+        // proyek Supabase — mengikutsertakan kunci ini akan menggagalkan
+        // seluruh penyimpanan siswa bila kolomnya belum ada.
+        ...(student.cocurricularDescription ? { deskripsi_kokurikuler: student.cocurricularDescription } : {}),
         diubah_pada: now,
       },
     },
@@ -114,4 +119,48 @@ export function upsertStudentOperations(student: IncomingStudent, data: DriveBoo
     },
   ];
   return { participantId, operations };
+}
+
+// Kegiatan ekstrakurikuler disimpan di tabel EKSTRAKURIKULER (satu baris
+// per kegiatan). Bila daftar kegiatan dikirim (mis. dari modal editor
+// peserta didik), kegiatan lama pada periode ini diganti seluruhnya dengan
+// daftar baru. Bila tidak dikirim (mis. impor CSV atau kehadiran), kegiatan
+// yang sudah ada dibiarkan apa adanya.
+export function extracurricularOperations(
+  student: IncomingStudent,
+  participantId: string,
+  data: DriveBootstrapData,
+  currentPeriodId: string,
+) {
+  const operations: DriveOperation[] = [];
+  if (student.extracurricular === undefined) return operations;
+  const now = new Date().toISOString();
+  for (const row of data.EKSTRAKURIKULER ?? []) {
+    if (text(row.peserta_id) === participantId && text(row.periode_id) === currentPeriodId) {
+      operations.push({
+        action: "delete",
+        table: "EKSTRAKURIKULER",
+        where: { ekstrakurikuler_id: text(row.ekstrakurikuler_id) },
+      });
+    }
+  }
+  student.extracurricular.forEach((activity, index) => {
+    const name = text(activity.name).trim();
+    if (!name) return;
+    operations.push({
+      action: "upsert",
+      table: "EKSTRAKURIKULER",
+      keys: ["ekstrakurikuler_id"],
+      record: {
+        ekstrakurikuler_id: `EK-${safeFragment(currentPeriodId)}-${safeFragment(participantId)}-${index}`,
+        periode_id: currentPeriodId,
+        peserta_id: participantId,
+        nama_kegiatan: name,
+        predikat: text(activity.predicate),
+        deskripsi: text(activity.description),
+        diubah_pada: now,
+      },
+    });
+  });
+  return operations;
 }
