@@ -47,6 +47,27 @@ export function teacherCanGrade(
   );
 }
 
+// Guru pengampu boleh mengelola TP hanya pada bab yang mata pelajarannya
+// tercakup penugasan aktifnya pada periode ini (mapel sama + kelas tercakup,
+// mengikuti filter atpModules yang sama seperti di GET bootstrap).
+export function teacherCanManageModule(
+  assignmentRows: SheetRow[],
+  teacherId: string,
+  subject: SheetRow,
+  moduleGrade: unknown,
+  currentPeriodId: string,
+) {
+  const subjectId = text(subject.mapel_id);
+  if (!subjectId) return false;
+  return assignmentRows.some((row) =>
+    booleanValue(row.aktif)
+      && text(row.periode_id) === currentPeriodId
+      && text(row.ptk_id) === teacherId
+      && text(row.mapel_id) === subjectId
+      && assignmentCoversClass(row.kelas_kelompok, moduleGrade, row.program),
+  );
+}
+
 export function mapDriveData(data: DriveBootstrapData, period: Period, role: AppRole, currentUserId: number) {
   const currentPeriodId = periodId(period.academicYear, period.semester);
   const staffById = new Map((data.PTK ?? []).map((row) => [text(row.ptk_id), row]));

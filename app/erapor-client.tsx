@@ -993,7 +993,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       subjectOptions={subjectOptions}
       semesterLabel={semesterLabel}
       moduleOptions={moduleOptions}
-      canManageTp={currentUser.role === "admin"}
+      canManageTp={canInputActiveScope}
       onAddObjective={openNewObjective}
       onEditObjective={openEditObjective}
       onProgramChange={changeProgram}

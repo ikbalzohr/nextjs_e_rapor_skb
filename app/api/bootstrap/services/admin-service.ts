@@ -18,6 +18,7 @@ import {
   HOMEROOM_ACCESS_LOCKED_VALUE,
   HOMEROOM_ACCESS_OPEN_VALUE,
 } from "../../../../db/homeroom-access";
+import { teacherCanManageModule } from "../bootstrap-mapper";
 import { rowId, runOperations } from "../bootstrap-shared";
 import type { BootstrapBody, BootstrapServiceContext } from "../bootstrap-types";
 
@@ -39,9 +40,11 @@ export const ADMIN_ONLY_ACTIONS = new Set([
   "deleteSubject",
   "upsertAssignment",
   "deleteAssignment",
-  "upsertObjective",
   "reportLock",
 ]);
+// upsertObjective TIDAK di sini: admin dan guru pengampu boleh menggunakannya.
+// Guru dibatasi pada mapel penugasannya (diperiksa di handler di bawah);
+// wali kelas tetap ditolak di sana.
 
 export async function handleAdminAction(
   body: BootstrapBody,
@@ -408,9 +411,21 @@ export async function handleAdminAction(
   // Tambah / edit satu Tujuan Pembelajaran (TP) pada sebuah bab ATP.
   // TP tersimpan di tabel tujuan_pembelajaran; babnya harus sudah ada di
   // tabel atp_modul. Kode TP wajib unik dalam bab yang sama.
+  // Admin bebas; guru pengampu hanya pada mapel penugasan aktifnya di
+  // periode ini (cakupan yang sama dengan teacherCanGrade); wali kelas tidak.
   if (body.action === "upsertObjective" && body.objective) {
+    if (session.role !== "admin" && session.role !== "teacher") {
+      return Response.json({ error: "Wali kelas tidak dapat menambah atau mengubah TP." }, { status: 403 });
+    }
     const moduleRow = (data.ATP_MODUL ?? []).find((row) => text(row.modul_id) === text(body.objective?.moduleId));
     if (!moduleRow) return Response.json({ error: "Bab / unit ATP tidak ditemukan." }, { status: 400 });
+    if (session.role === "teacher") {
+      const teacherId = entityId("PTK", session.userId);
+      const subjectRow = (data.MAPEL ?? []).find((row) => text(row.kode_mapel) === text(moduleRow.kode_mapel));
+      if (!subjectRow || !teacherCanManageModule(data.PENUGASAN ?? [], teacherId, subjectRow, moduleRow.kelas, currentPeriodId)) {
+        return Response.json({ error: "Bab / unit ATP ini berada di luar mata pelajaran penugasan Anda pada periode ini." }, { status: 403 });
+      }
+    }
     const code = text(body.objective.code).trim();
     const description = text(body.objective.description).trim();
     if (!code) return Response.json({ error: "Kode TP wajib diisi." }, { status: 400 });

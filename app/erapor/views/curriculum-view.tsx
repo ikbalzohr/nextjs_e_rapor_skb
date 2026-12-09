@@ -38,7 +38,8 @@ type Props = {
   subjectOptions: SubjectOption[];
   semesterLabel: "Ganjil" | "Genap";
   moduleOptions: AtpModuleRecord[];
-  // Khusus admin: tambah dan edit TP. Guru dan wali kelas hanya melihat.
+  // Admin dan guru pengampu: tambah dan edit TP (guru hanya pada mapel
+  // penugasannya). Wali kelas hanya melihat.
   canManageTp: boolean;
   onAddObjective: () => void;
   onEditObjective: (objective: AtpObjectiveRecord) => void;
