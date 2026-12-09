@@ -69,6 +69,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   // tetap sama dengan periode sesi (terkunci). Untuk admin nilainya bisa
   // diganti lewat dropdown periode tanpa login ulang.
   const [loadedPeriod, setLoadedPeriod] = useState(selectedPeriod);
+  // Periode terakhir yang berhasil dimuat. Dipakai untuk mengembalikan
+  // pemilih periode bila pemuatan periode baru gagal.
+  const previousPeriodRef = useRef(selectedPeriod);
   const [program, setProgram] = useState<Program>("Paket B");
   const [phase, setPhase] = useState("D");
   const [grade, setGrade] = useState("VIII");
@@ -112,6 +115,12 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
 
   useEffect(() => {
     let active = true;
+    // Setiap pemuatan periode (awal, ganti periode, coba lagi) harus
+    // menampilkan status loading dan membersihkan error sebelumnya,
+    // supaya aplikasi tidak terasa diam saat datanya sedang dimuat.
+    setLoadError(null);
+    setLoadingPeriodData(true);
+    setSyncState("loading");
     fetch(`/api/bootstrap?academicYear=${encodeURIComponent(loadedPeriod.academicYear)}&semester=${loadedPeriod.semester}`)
       .then(async (response) => {
         const payload = await response.json();
@@ -152,6 +161,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         }
         const syncedAt = new Date().toISOString();
         setLastSyncedAt(syncedAt);
+        previousPeriodRef.current = loadedPeriod;
         setSyncState("saved");
       })
       .catch((error) => {
@@ -160,6 +170,14 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         setLoadError(message);
         setSyncState("error");
         setToast({ message, tone: "danger" });
+        // Bila pemuatan periode baru gagal, kembalikan pemilih ke periode
+        // terakhir yang berhasil dimuat supaya data lama tetap tampil.
+        // Bila periode lama pun gagal dimuat, tidak ada yang dikembalikan
+        // dan layar error tetap tampil bersama tombol coba lagi.
+        if (loadedPeriod.academicYear !== previousPeriodRef.current.academicYear
+          || loadedPeriod.semester !== previousPeriodRef.current.semester) {
+          setLoadedPeriod(previousPeriodRef.current);
+        }
       })
       .finally(() => {
         if (active) setLoadingPeriodData(false);
@@ -406,6 +424,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const changeWorkingPeriod = (next: { academicYear: string; semester: number }) => {
     if (currentUser.role !== "admin") return;
     if (next.academicYear === loadedPeriod.academicYear && next.semester === loadedPeriod.semester) return;
+    // Jangan terima pergantian lain selagi periode sedang dimuat
+    // (pemilih periode sudah nonaktif saat loading; ini pengaman saja).
+    if (loadingPeriodData) return;
     if (Object.keys(pendingScores).length > 0 || scoreSaveStatus === "dirty") {
       showToast("Simpan atau buang perubahan nilai terlebih dahulu sebelum mengganti periode.");
       return;
@@ -1296,10 +1317,8 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         <AppLoadError
           message={loadError}
           onRetry={() => {
+            // Status loading dibersihkan di awal efek pemuatan.
             setToast(null);
-            setLoadingPeriodData(true);
-            setLoadError(null);
-            setSyncState("loading");
             setReloadKey((current) => current + 1);
           }}
         />

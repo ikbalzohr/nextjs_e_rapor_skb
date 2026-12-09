@@ -81,6 +81,11 @@ export default function EraporShell({
       ? <Info size={17} />
       : <CheckCircle2 size={17} />;
 
+  // Selama data periode sedang dimuat, pemilih periode dan navigasi
+  // utama dikunci supaya tidak bisa diklik dua kali atau pindah halaman
+  // di tengah jalan. Indikator "Memuat data" di header sudah menunjukkan
+  // status ini lewat syncState.
+  const isPeriodLoading = syncState === "loading";
   const syncedTime = lastSyncedAt
     ? new Date(lastSyncedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
     : null;
@@ -144,9 +149,11 @@ export default function EraporShell({
                       "flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-left text-[12.5px] font-medium text-white/70 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent",
                       view === item.id && "border-l-[3px] border-app-accent bg-app-accent/15 text-white",
                       !sidebarOpen && "lg:justify-center lg:px-0",
+                      isPeriodLoading && "opacity-45",
                     )}
                     onClick={() => { onViewChange(item.id); setMobileOpen(false); }}
-                    title={item.label}
+                    disabled={isPeriodLoading}
+                    title={isPeriodLoading ? "Menunggu data periode selesai dimuat" : item.label}
                     aria-current={view === item.id ? "page" : undefined}
                   >
                     <span className={cn("shrink-0 text-white/65", view === item.id && "text-app-accent")}>{item.icon}</span>
@@ -208,8 +215,9 @@ export default function EraporShell({
                   <label htmlFor="periode-kerja" className="block text-[11px] text-app-muted">Periode kerja</label>
                   <select
                     id="periode-kerja"
-                    className="block bg-transparent text-[11.5px] font-semibold text-app-ink focus:outline-none"
+                    className="block bg-transparent text-[11.5px] font-semibold text-app-ink focus:outline-none disabled:opacity-45"
                     value={`${academicYear}|${semester}`}
+                    disabled={isPeriodLoading}
                     onChange={(event) => {
                       const [nextYear, nextSemester] = event.target.value.split("|");
                       onPeriodChange({ academicYear: nextYear, semester: Number(nextSemester) });

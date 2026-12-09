@@ -4,6 +4,10 @@ import { Button, Card } from "./primitives";
 export function AppLoadingState() {
   return (
     <div className="space-y-5" aria-busy="true" aria-label="Memuat data E-Rapor">
+      <div className="flex items-center gap-2 text-[13px] font-semibold text-app-blue" role="status">
+        <RefreshCw size={16} className="animate-spin" />
+        Memuat data periode, mohon tunggu…
+      </div>
       <Card className="overflow-hidden p-6 md:p-7">
         <div className="animate-pulse">
           <div className="h-3 w-32 rounded-full bg-app-surface-muted" />
