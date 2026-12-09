@@ -131,10 +131,25 @@ export async function handleStudentAction(
   }
 
   const operations: DriveOperation[] = [];
+  // Impor CSV tidak boleh menimpa siswa yang sudah ada: baris dengan NISN
+  // yang sudah terdaftar dilewati, supaya kehadiran dan catatan wali kelas
+  // siswa lama tidak pernah tertimpa nilai kosong dari payload impor.
+  // Pemeriksaan ganda (data periode + batch ini) menangani duplikat di
+  // dalam file yang sama.
+  let skipped = 0;
+  const seenNisn = new Set<string>();
   for (const student of incoming) {
+    if (body.action === "import" && student.nisn) {
+      const alreadyRegistered = (data.PESERTA_DIDIK ?? []).some((row) => text(row.nisn) === student.nisn);
+      if (alreadyRegistered || seenNisn.has(student.nisn)) {
+        skipped += 1;
+        continue;
+      }
+      seenNisn.add(student.nisn);
+    }
     const result = upsertStudentOperations(student, data, currentPeriodId);
     operations.push(...result.operations);
   }
   await runOperations(operations, operationContext);
-  return Response.json({ ok: true, saved: incoming.length });
+  return Response.json({ ok: true, saved: incoming.length - skipped, skipped });
 }

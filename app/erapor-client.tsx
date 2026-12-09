@@ -659,21 +659,34 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     const file = event.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const text = String(reader.result ?? "");
       const rows = text.split(/\r?\n/).filter(Boolean);
       if (rows.length < 2) {
         showToast("CSV belum memiliki baris data.");
+        event.target.value = "";
         return;
       }
       const separator = rows[0].includes(";") ? ";" : ",";
-      const additions = rows.slice(1).map((row, index) => {
+      // Baris dengan NISN yang sudah terdaftar di periode aktif dilewati,
+      // supaya impor tidak pernah menimpa siswa lama beserta kehadiran dan
+      // catatannya. Duplikat di dalam file yang sama juga dilewati.
+      const existingNisn = new Set(students.map((student) => student.nisn).filter(Boolean));
+      const seenNisn = new Set<string>();
+      const additions: Array<Record<string, unknown>> = [];
+      let skipped = 0;
+      rows.slice(1).forEach((row, index) => {
         const [nisn = "", name = "", rawProgram = "Paket A", className = "I", gender = "L"] = row.split(separator).map((cell) => cell.trim());
+        const cleanNisn = nisn || `IMP${Date.now()}${index}`;
+        if (existingNisn.has(cleanNisn) || seenNisn.has(cleanNisn)) {
+          skipped += 1;
+          return;
+        }
+        seenNisn.add(cleanNisn);
         const normalizedProgram: Program = rawProgram.includes("C") ? "Paket C" : rawProgram.includes("B") ? "Paket B" : "Paket A";
         const phase = normalizedProgram === "Paket C" ? (className === "X" ? "E" : "F") : normalizedProgram === "Paket B" ? "D" : ["I", "II"].includes(className) ? "A" : ["III", "IV"].includes(className) ? "B" : "C";
-        return {
-          id: Date.now() + index,
-          nisn: nisn || `IMP${Date.now()}${index}`,
+        additions.push({
+          nisn: cleanNisn,
           name: name || `Peserta Didik ${index + 1}`,
           program: normalizedProgram,
           className,
@@ -681,16 +694,37 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           gender: (gender.toUpperCase() === "P" ? "P" : "L") as "P" | "L",
           status: "Aktif" as const,
           scores: [0, 0, 0, 0],
-          sick: 0,
-          permit: 0,
-          absent: 0,
-          note: "",
-        };
+        });
       });
-      setStudents((current) => [...current, ...additions]);
-      void persist({ action: "import", students: additions, ...loadedPeriod });
-      showToast(`${additions.length} peserta didik berhasil diimpor.`);
-      event.target.value = "";
+      if (!additions.length) {
+        showToast(skipped ? `${skipped} baris dilewati karena NISN sudah terdaftar di periode ini.` : "CSV belum memiliki baris data.");
+        event.target.value = "";
+        return;
+      }
+      // Pesan sukses hanya bila server benar-benar menyimpan; kehadiran
+      // dan catatan tidak dikirim di sini supaya nilai lama tidak tertimpa.
+      setSyncState("saving");
+      try {
+        const response = await fetch("/api/bootstrap", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "import", students: additions, ...loadedPeriod }),
+        });
+        const payload = await response.json().catch(() => ({})) as { error?: string; saved?: number; skipped?: number };
+        if (!response.ok) throw new Error(payload.error || "Impor CSV belum berhasil disimpan.");
+        const saved = payload.saved ?? additions.length;
+        const skippedTotal = skipped + (payload.skipped ?? 0);
+        await refreshPeriodData();
+        setSyncState("saved");
+        showToast(saved
+          ? `${saved} peserta didik berhasil diimpor${skippedTotal ? `, ${skippedTotal} dilewati (NISN sudah ada)` : ""}.`
+          : `${skippedTotal} baris dilewati karena NISN sudah ada; tidak ada peserta baru yang diimpor.`);
+      } catch (error) {
+        setSyncState("error");
+        showToast(error instanceof Error ? error.message : "Impor CSV belum berhasil disimpan.", "danger");
+      } finally {
+        event.target.value = "";
+      }
     };
     reader.readAsText(file);
   };
