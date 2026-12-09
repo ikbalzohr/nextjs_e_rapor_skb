@@ -81,6 +81,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [search, setSearch] = useState("");
   const [toast, setToast] = useState<AppToast | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  // Pesan error terakhir dari server (mis. NISN duplikat), supaya penolakan
+  // server bisa ditampilkan apa adanya, bukan hanya "belum berhasil".
+  const lastPersistErrorRef = useRef<string | null>(null);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [pendingScopeChange, setPendingScopeChange] = useState<PendingScopeChange | null>(null);
@@ -372,6 +375,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
 
   const persist = async (payload: Record<string, unknown>) => {
     setSyncState("saving");
+    lastPersistErrorRef.current = null;
     try {
       const response = await fetch("/api/bootstrap", {
         method: "POST",
@@ -383,6 +387,12 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         setSyncState("saved");
       } else {
         setSyncState("error");
+        try {
+          const data = await response.json();
+          lastPersistErrorRef.current = typeof data?.error === "string" && data.error ? data.error : null;
+        } catch {
+          lastPersistErrorRef.current = null;
+        }
       }
       return response.ok;
     } catch {
@@ -441,6 +451,19 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
 
   const saveMasterEditor = async () => {
     if (!masterEditor) return;
+    if (masterEditor.kind === "student") {
+      // NISN harus unik di periode aktif: tambah baru atau edit dengan NISN
+      // milik siswa lain ditolak sebelum ada data yang dikirim ke server.
+      // Edit siswa yang sama dengan NISN tak berubah tetap lolos.
+      const nisn = String(masterEditor.data.nisn ?? "").trim();
+      if (nisn) {
+        const clash = students.find((item) => item.nisn.trim() === nisn && item.id !== masterEditor.data.id);
+        if (clash) {
+          showToast(`NISN sudah terdaftar atas nama ${clash.name}.`, "danger");
+          return;
+        }
+      }
+    }
     setSaving(true);
     let payload: Record<string, unknown>;
     if (masterEditor.kind === "student") {
@@ -451,6 +474,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         action: "sync",
         student: {
           ...studentData,
+          nisn: String(masterEditor.data.nisn ?? "").trim(),
           id: masterEditor.data.id || undefined,
           scores: [0, 0, 0, 0],
           sick: masterEditor.data.sick ?? 0,
@@ -474,8 +498,14 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     const ok = await persist(payload);
     if (ok) await refreshPeriodData();
     setSaving(false);
-    if (ok) setMasterEditor(null);
-    showToast(ok ? "Data master berhasil disimpan pada periode ini." : "Data belum berhasil disimpan. Periksa kembali isian atau data ganda.");
+    if (ok) {
+      setMasterEditor(null);
+      showToast("Data master berhasil disimpan pada periode ini.");
+    } else {
+      // Tampilkan pesan penolakan server apa adanya (mis. NISN duplikat);
+      // bila server tidak memberi pesan, pakai pesan umum.
+      showToast(lastPersistErrorRef.current ?? "Data belum berhasil disimpan. Periksa kembali isian atau data ganda.", "danger");
+    }
   };
 
   const removeMasterRecord = (kind: MasterEditorKind, id: number, label: string, extra?: Record<string, unknown>) => {

@@ -130,6 +130,25 @@ export async function handleStudentAction(
     return Response.json({ error: "Perubahan data master hanya dapat dilakukan administrator." }, { status: 403 });
   }
 
+  // Penyimpanan manual ("sync") tidak boleh menimpa siswa lain lewat NISN:
+  // tambah baru dengan NISN yang sudah terdaftar, atau edit yang mengubah
+  // NISN menjadi milik siswa lain, ditolak dengan 409. Edit siswa yang sama
+  // dengan NISN tak berubah tetap lolos. Ini penjaga sisi server untuk
+  // pemeriksaan yang sama di klien — data klien bisa kedaluwarsa, dan
+  // upsert di bawah mencocokkan berdasarkan id ATAU NISN sehingga tanpa
+  // penjaga ini satu NISN bisa menimpa siswa lain secara diam-diam.
+  // Impor CSV ("import") tidak disentuh: dedup-nya sudah ditangani sendiri.
+  if (body.action === "sync") {
+    for (const student of incoming) {
+      const nisn = text(student.nisn).trim();
+      if (!nisn) continue;
+      const owner = (data.PESERTA_DIDIK ?? []).find((row) => text(row.nisn).trim() === nisn);
+      if (owner && (!student.id || numericId(owner.peserta_id) !== student.id)) {
+        return Response.json({ error: `NISN sudah terdaftar atas nama ${text(owner.nama_lengkap)}.` }, { status: 409 });
+      }
+    }
+  }
+
   const operations: DriveOperation[] = [];
   // Impor CSV tidak boleh menimpa siswa yang sudah ada: baris dengan NISN
   // yang sudah terdaftar dilewati, supaya kehadiran dan catatan wali kelas
