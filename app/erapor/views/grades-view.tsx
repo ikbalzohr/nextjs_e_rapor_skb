@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { useState } from "react";
 import {
   BookOpenCheck,
   Check,
@@ -95,6 +96,16 @@ export default function GradesView({
         ? `${pendingScoreCount} perubahan belum disimpan`
         : "Semua nilai tersimpan";
 
+  const [studentQuery, setStudentQuery] = useState("");
+  // Pencarian nama / NISN di sisi klien; hanya memfilter baris yang
+  // ditampilkan, tidak mengubah data maupun alur simpan nilai.
+  const query = studentQuery.trim().toLowerCase();
+  const visibleStudents = query
+    ? programStudents.filter((student) =>
+        student.name.toLowerCase().includes(query) || student.nisn.toLowerCase().includes(query),
+      )
+    : programStudents;
+
   return (
     <Stack className={cn(Boolean(pendingScoreCount || savingScores || scoreSaveStatus === "error") && "pb-24")}>
       <PageHeader
@@ -184,6 +195,24 @@ export default function GradesView({
         ) : null}
 
         {canInputActiveScope && programStudents.length ? (
+          <div className="flex flex-col gap-2 border-b border-app-border px-5 py-3 md:flex-row md:items-center md:justify-between md:px-6">
+            <Field label="Cari warga belajar" className="w-full md:max-w-sm">
+              <TextInput
+                value={studentQuery}
+                onChange={(event) => setStudentQuery(event.target.value)}
+                placeholder="Cari nama atau NISN…"
+                aria-label="Cari warga belajar berdasarkan nama atau NISN"
+              />
+            </Field>
+            {query ? (
+              <span className="text-[11.5px] text-app-muted">
+                Menampilkan {visibleStudents.length} dari {programStudents.length} warga belajar
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {canInputActiveScope && programStudents.length ? (
           <TableShell>
             <DataTable className="min-w-[940px]">
               <thead>
@@ -196,7 +225,7 @@ export default function GradesView({
                 </tr>
               </thead>
               <tbody>
-                {programStudents.map((student) => {
+                {visibleStudents.map((student) => {
                   const moduleScores = scoresForModule(student);
                   const assessedCount = moduleScores.filter((score) => score > 0).length;
                   // Nilai akhir grid memakai rumus yang sama dengan rapor:
@@ -250,6 +279,16 @@ export default function GradesView({
               </tbody>
             </DataTable>
           </TableShell>
+        ) : null}
+
+        {canInputActiveScope && programStudents.length > 0 && !visibleStudents.length ? (
+          <EmptyState
+            icon={<Users size={22} />}
+            title="Tidak ada warga belajar yang cocok"
+            description={`Tidak ada nama atau NISN yang cocok dengan "${studentQuery.trim()}".`}
+            action={<Button onClick={() => setStudentQuery("")}>Hapus pencarian</Button>}
+            className="m-5"
+          />
         ) : null}
 
         {!programStudents.length ? (
