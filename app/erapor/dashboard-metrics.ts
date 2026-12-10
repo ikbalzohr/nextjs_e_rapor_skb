@@ -43,6 +43,7 @@ export type AssignmentProgressMetric = {
   subjectCode: string;
   program: Program;
   className: string;
+  phaseLabel: string;
   studentCount: number;
   assessedCells: number;
   totalCells: number;
@@ -201,13 +202,75 @@ export function buildReportReadinessMetrics(
   };
 }
 
+const PHASE_ORDER = ["A", "B", "C", "D", "E", "F"];
+
+const PHASE_BY_GRADE: Record<string, string> = {
+  I: "A",
+  II: "A",
+  III: "B",
+  IV: "B",
+  V: "C",
+  VI: "C",
+  VII: "D",
+  VIII: "D",
+  IX: "D",
+  X: "E",
+  XI: "F",
+  XII: "F",
+};
+
+// Fase dari program + kelas, mengikuti aturan turunan fase aplikasi
+// (Paket A I-II -> A, III-IV -> B, V-VI -> C; Paket B -> D;
+// Paket C X -> E, XI-XII -> F). Dipakai bila ruang lingkup belum punya siswa.
+function phaseLabelForScope(program: Program, className: string): string {
+  const grade = normalizedScope(className);
+  if (grade === normalizedScope(program)) {
+    return program === "Paket A" ? "A-C" : program === "Paket B" ? "D" : "E-F";
+  }
+  return PHASE_BY_GRADE[grade] ?? "";
+}
+
+// Fase dari siswa yang benar-benar ada pada ruang lingkup baris tersebut;
+// bila belum ada siswa, turunkan dari program + kelas.
+function phaseLabelFromStudents(
+  scopedStudents: Student[],
+  program: Program,
+  className: string,
+): string {
+  const phases = [...new Set(scopedStudents.map((student) => student.phase).filter(Boolean))]
+    .sort((a, b) => PHASE_ORDER.indexOf(a) - PHASE_ORDER.indexOf(b));
+  if (!phases.length) return phaseLabelForScope(program, className);
+  if (phases.length === 1) return phases[0];
+  const first = PHASE_ORDER.indexOf(phases[0]);
+  const last = PHASE_ORDER.indexOf(phases[phases.length - 1]);
+  if (last - first === phases.length - 1) return `${phases[0]}-${phases[phases.length - 1]}`;
+  return phases.join(", ");
+}
+
 export function buildAssignmentProgressMetrics(
   assignments: AssignmentRecord[],
   students: Student[],
   atpModules: AtpModuleRecord[],
   semester: number,
 ): AssignmentProgressMetric[] {
-  return assignments.map((assignment) => {
+  // Satu penugasan bisa tercatat dua kali di database untuk pamong, mapel,
+  // program, dan kelas yang sama (mis. B-IPS di PER-2627-1: TGS-033 dan
+  // TGS-050). Datanya tidak dihapus — baris digabungkan di tampilan supaya
+  // satu mapel tampil satu baris di Rekap wali kelas.
+  const seenAssignments = new Set<string>();
+  const uniqueAssignments = assignments.filter((assignment) => {
+    const key = [
+      assignment.teacherId,
+      assignment.subjectCode,
+      assignment.program,
+      normalizedScope(assignment.className),
+    ].join("|");
+    if (seenAssignments.has(key)) return false;
+    seenAssignments.add(key);
+    return true;
+  });
+
+  return uniqueAssignments.map((assignment) => {
     const scopedStudents = students.filter((student) =>
       assignmentCoversGrade(assignment, student.program, student.className),
     );
@@ -244,6 +307,7 @@ export function buildAssignmentProgressMetrics(
       subjectCode: assignment.subjectCode,
       program: assignment.program,
       className: assignment.className,
+      phaseLabel: phaseLabelFromStudents(scopedStudents, assignment.program, assignment.className),
       studentCount: scopedStudents.length,
       assessedCells,
       totalCells,

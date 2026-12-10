@@ -82,7 +82,7 @@ export default function HomeroomView({
     const normalized = query.trim().toLocaleLowerCase("id-ID");
     if (!normalized) return submissionMetrics;
     return submissionMetrics.filter((item) =>
-      `${item.teacher} ${item.subject} ${item.subjectCode} ${item.program} ${item.className}`
+      `${item.teacher} ${item.subject} ${item.subjectCode} ${item.program} ${item.className} Fase ${item.phaseLabel}`
         .toLocaleLowerCase("id-ID")
         .includes(normalized),
     );
@@ -206,7 +206,9 @@ export default function HomeroomView({
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-2">
                         <ProgramPill program={item.program} />
-                        <span className="text-[11.5px] text-app-muted">{item.className}</span>
+                        <span className="text-[11.5px] text-app-muted">
+                          {item.phaseLabel ? `${item.className} - Fase ${item.phaseLabel}` : item.className}
+                        </span>
                       </div>
                       <span className="mt-1.5 block text-[11px] text-app-muted">
                         {item.studentCount} warga belajar
