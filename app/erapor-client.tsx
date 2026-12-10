@@ -7,7 +7,7 @@ import TpEditorModal, { type TpEditorState } from "./components/tp-editor-modal"
 import { AppLoadError, AppLoadingState } from "./components/ui/app-state";
 import { ConfirmDialog, UnsavedChangesDialog } from "./components/ui/dialog";
 import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
-import { buildCompetencyDescription, finalScore as computeFinalScore, type DescriptionPhase } from "./erapor/description";
+import { buildCompetencyDescription, buildMergedCompetencyDescription, finalScore as computeFinalScore, type DescriptionPhase } from "./erapor/description";
 import EraporShell, { type AppToast } from "./erapor/erapor-shell";
 import { PACKAGE_C_CHOICE_CATALOG, curriculumForStudent } from "./erapor/report-utils";
 import { defaultSettings, tpLabels } from "./erapor/static-data";
@@ -1099,31 +1099,45 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const buildReportScoresFor = (student: Student) => {
     const sourceSubjects = curriculumForStudent(student);
     const semesterLabel = loadedPeriod.semester === 1 ? "Ganjil" : "Genap";
-
-    return sourceSubjects.map((subject) => {
-      const sourceCodes = subject.sourceCodes ?? [subject.code];
-      const objectives = atpModules
-        .filter((module) => sourceCodes.includes(module.subjectCode)
+    // TP untuk satu kode mapel pada fase / kelas / semester siswa.
+    const objectivesForCode = (code: string) =>
+      atpModules
+        .filter((module) => module.subjectCode === code
           && module.phase === student.phase
           && module.grade === student.className
           && module.semester === semesterLabel)
         .flatMap((module) => module.objectives.map((objective) => ({ objective, subjectCode: module.subjectCode })))
-        .filter((item, index, items) => items.findIndex((candidate) => candidate.objective.id === item.objective.id && candidate.subjectCode === item.subjectCode) === index);
-      // ASAS disimpan per kode mapel sumber; untuk mata pelajaran gabungan
-      // (mis. IPA/IPS Fase E) dipakai rata-rata ASAS kode-kode sumbernya.
-      const asasValues = sourceCodes
-        .map((code) => student.asasMap?.[code] ?? 0)
-        .filter((value) => value > 0);
-      const asas = asasValues.length
-        ? Math.round((asasValues.reduce((total, value) => total + value, 0) / asasValues.length) * 10) / 10
-        : null;
-      const { score, description } = buildCompetencyDescription({
-        phase: student.phase as DescriptionPhase,
-        objectives: objectives.map((item) => ({
+        .filter((item, index, items) => items.findIndex((candidate) => candidate.objective.id === item.objective.id && candidate.subjectCode === item.subjectCode) === index)
+        .map((item) => ({
           description: item.objective.description,
           score: student.scoreMap?.[`${item.subjectCode}:${item.objective.id}`] ?? 0,
-        })),
-        asas,
+        }));
+
+    return sourceSubjects.map((subject) => {
+      const sourceCodes = subject.sourceCodes ?? [subject.code];
+      // Mata pelajaran gabungan (IPA/IPS Fase E): nilai akhir adalah
+      // rata-rata nilai akhir komponennya (hanya komponen yang sudah
+      // punya nilai yang dihitung); deskripsi disusun dari TP gabungan
+      // dengan pembuka mengikuti nilai akhir gabungan.
+      if (sourceCodes.length > 1) {
+        const { score, description } = buildMergedCompetencyDescription({
+          phase: student.phase as DescriptionPhase,
+          components: sourceCodes.map((code) => ({
+            objectives: objectivesForCode(code),
+            asas: student.asasMap?.[code] ?? null,
+          })),
+        });
+        if (score === null) {
+          return { subject: subject.name, code: subject.code, groupName: subject.groupName, score, description: "Nilai dan deskripsi capaian belum diinput oleh pamong/tutor pengampu." };
+        }
+        return { subject: subject.name, code: subject.code, groupName: subject.groupName, score, description };
+      }
+      const objectives = objectivesForCode(sourceCodes[0]);
+      const asas = student.asasMap?.[sourceCodes[0]] ?? null;
+      const { score, description } = buildCompetencyDescription({
+        phase: student.phase as DescriptionPhase,
+        objectives,
+        asas: asas !== null && asas > 0 ? asas : null,
         empowerment: subject.groupName === "Pemberdayaan dan Keterampilan",
         empowermentLabel: subject.name === "Keterampilan" ? "keterampilan" : "pemberdayaan",
       });

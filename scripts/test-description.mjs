@@ -4,6 +4,7 @@
 // Membutuhkan Node >= 22.6 (type-stripping bawaan) untuk mengimpor .ts.
 import {
   buildCompetencyDescription,
+  buildMergedCompetencyDescription,
   finalScore,
   formatFinalScore,
 } from "../app/erapor/description.ts";
@@ -110,6 +111,72 @@ check(
 const empty = buildCompetencyDescription({ phase: "A", objectives: [], asas: null });
 check("empty_score_null", eq(empty.score, null), `score=${empty.score}`);
 check("empty_description", eq(empty.description, ""), empty.description);
+
+// Nilai akhir gabungan (IPA/IPS Fase E): rata-rata nilai akhir komponen.
+// Biologi 4 TP @72 + ASAS 72 -> 72; Kimia 1 TP @100 + ASAS 100 -> 100;
+// Fisika 1 TP @100 + ASAS 100 -> 100; gabungan (72+100+100)/3 = 90,7.
+// Rata-rata seluruh TP (tertimbang jumlah TP) hanya 82,7 ("baik"), jadi
+// pembuka deskripsi harus mengikuti nilai gabungan ("sangat baik").
+const merged = buildMergedCompetencyDescription({
+  phase: "E",
+  components: [
+    {
+      objectives: [
+        { description: "mengenal keanekaragaman hayati", score: 72 },
+        { description: "menjelaskan peran virus", score: 72 },
+        { description: "menganalisis perubahan lingkungan", score: 72 },
+        { description: "memahami ekosistem", score: 72 },
+      ],
+      asas: 72,
+    },
+    { objectives: [{ description: "menulis persamaan reaksi kimia", score: 100 }], asas: 100 },
+    { objectives: [{ description: "menghitung gaya dan gerak", score: 100 }], asas: 100 },
+  ],
+});
+check("merged_final_90_7", eq(merged.score, 90.7), `score=${merged.score}`);
+check(
+  "merged_opening_follows_merged_score",
+  merged.description.startsWith(
+    "Mencapai kompetensi sangat baik dalam hal menulis persamaan reaksi kimia, menghitung gaya dan gerak",
+  ),
+  merged.description,
+);
+check(
+  "merged_description_lists_components",
+  merged.description.includes("mengenal keanekaragaman hayati")
+    && merged.description.includes("penguasaan yang sangat bagus"),
+  merged.description,
+);
+
+// Hanya komponen yang sudah punya nilai yang dihitung: Biologi 80,
+// Kimia kosong (tidak dihitung), Fisika 70 -> (80+70)/2 = 75.
+const mergedPartial = buildMergedCompetencyDescription({
+  phase: "E",
+  components: [
+    { objectives: [{ description: "memahami struktur sel", score: 80 }], asas: 80 },
+    { objectives: [], asas: null },
+    { objectives: [{ description: "menghitung gaya", score: 70 }], asas: null },
+  ],
+});
+check("merged_partial_75", eq(mergedPartial.score, 75), `score=${mergedPartial.score}`);
+check(
+  "merged_partial_opening",
+  mergedPartial.description.startsWith(
+    "Mencapai kompetensi baik, dengan peningkatan kualitas dalam memahami struktur sel.",
+  ),
+  mergedPartial.description,
+);
+
+// Semua komponen kosong -> tidak ada nilai maupun deskripsi.
+const mergedEmpty = buildMergedCompetencyDescription({
+  phase: "E",
+  components: [
+    { objectives: [], asas: null },
+    { objectives: [], asas: null },
+  ],
+});
+check("merged_empty_score_null", eq(mergedEmpty.score, null), `score=${mergedEmpty.score}`);
+check("merged_empty_description", eq(mergedEmpty.description, ""), mergedEmpty.description);
 
 check("final_score_rounding", eq(finalScore([78, 85, 74, 70, 95]), 80.4), String(finalScore([78, 85, 74, 70, 95])));
 check("format_score_integer", eq(formatFinalScore(77), "77"), formatFinalScore(77));

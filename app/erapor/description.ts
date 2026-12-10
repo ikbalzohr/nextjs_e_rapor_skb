@@ -109,6 +109,11 @@ export type CompetencyDescriptionInput = {
   asas?: number | null;
   empowerment?: boolean;
   empowermentLabel?: "pemberdayaan" | "keterampilan";
+  // Nilai akhir yang sudah dihitung di luar (mis. rata-rata nilai akhir
+  // komponen mata pelajaran gabungan). Bila diisi, dipakai sebagai nilai
+  // akhir untuk banda pembuka dan hasil, sementara paragraf tetap disusun
+  // dari TP dan ASAS yang diberikan.
+  scoreOverride?: number | null;
 };
 
 export function buildCompetencyDescription(input: CompetencyDescriptionInput): {
@@ -120,11 +125,12 @@ export function buildCompetencyDescription(input: CompetencyDescriptionInput): {
     .filter((item) => item.text && item.score > 0);
   const asas = input.asas ?? null;
   const hasAsas = asas !== null && asas > 0;
-  const score = finalScore(
+  if (!scored.length && !hasAsas) return { score: null, description: "" };
+  const computedScore = finalScore(
     scored.map((item) => item.score),
     hasAsas ? asas : null,
   );
-  if (!scored.length && !hasAsas) return { score: null, description: "" };
+  const score = input.scoreOverride ?? computedScore;
 
   const paragraphs: string[] = [];
 
@@ -177,4 +183,45 @@ export function buildCompetencyDescription(input: CompetencyDescriptionInput): {
   if (asas !== null && asas > 0) paragraphs.push(asasParagraph(input.phase, asas, false));
 
   return { score, description: paragraphs.join("\n\n") };
+}
+
+export type MergedCompetencyComponent = {
+  objectives: DescriptionObjective[];
+  asas?: number | null;
+};
+
+/**
+ * Nilai akhir gabungan (mis. IPA/IPS Fase E): rata-rata nilai akhir tiap
+ * komponen yang sudah punya nilai; komponen tanpa nilai tidak dihitung.
+ * Deskripsi disusun dari seluruh TP komponen (seperti satu mata pelajaran),
+ * dengan pembuka mengikuti nilai akhir gabungan dan paragraf ASAS memakai
+ * rata-rata ASAS komponennya.
+ */
+export function buildMergedCompetencyDescription(input: {
+  phase: DescriptionPhase;
+  components: MergedCompetencyComponent[];
+}): { score: number | null; description: string } {
+  const componentScores = input.components.map(
+    (component) =>
+      buildCompetencyDescription({
+        phase: input.phase,
+        objectives: component.objectives,
+        asas: component.asas ?? null,
+      }).score,
+  );
+  const scored = componentScores.filter((value): value is number => value !== null);
+  if (!scored.length) return { score: null, description: "" };
+  const score = roundToOneDecimal(scored.reduce((sum, value) => sum + value, 0) / scored.length);
+  const asasValues = input.components
+    .map((component) => component.asas ?? 0)
+    .filter((value) => Number.isFinite(value) && value > 0);
+  const asas = asasValues.length
+    ? roundToOneDecimal(asasValues.reduce((sum, value) => sum + value, 0) / asasValues.length)
+    : null;
+  return buildCompetencyDescription({
+    phase: input.phase,
+    objectives: input.components.flatMap((component) => component.objectives),
+    asas,
+    scoreOverride: score,
+  });
 }
