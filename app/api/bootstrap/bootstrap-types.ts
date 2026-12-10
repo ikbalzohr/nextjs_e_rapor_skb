@@ -60,6 +60,7 @@ export type BootstrapAction =
   | "upsertAssignment"
   | "deleteAssignment"
   | "upsertObjective"
+  | "createModule"
   | "reportLock";
 
 export type BootstrapBody = {
@@ -92,6 +93,7 @@ export type BootstrapBody = {
   subject?: { id?: number; code: string; name: string; program: Program; phase: string; groupName: string; isActive?: boolean };
   assignment?: { id?: number; userId: number; subjectId: number; className: string };
   objective?: { id?: string; moduleId: string; code: string; description: string; jp?: number };
+  module?: { subjectCode: string; title: string; phase: string; grade: string; semester: string };
   settings?: {
     schoolName?: string;
     npsn?: string;

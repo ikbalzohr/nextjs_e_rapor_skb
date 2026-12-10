@@ -408,6 +408,78 @@ export async function handleAdminAction(
     return Response.json({ ok: true });
   }
 
+  // Buat satu Bab / Unit ATP baru pada sebuah mata pelajaran.
+  // Dipakai dari form Tambah/Edit TP ("Tambah ATP baru"): bab dibuat dulu,
+  // lalu TP disimpan ke dalamnya. Admin bebas; guru pengampu hanya pada
+  // mapel penugasan aktifnya di periode ini; wali kelas tidak.
+  if (body.action === "createModule" && body.module) {
+    if (session.role !== "admin" && session.role !== "teacher") {
+      return Response.json({ error: "Wali kelas tidak dapat menambah ATP." }, { status: 403 });
+    }
+    const subjectCode = text(body.module.subjectCode).trim();
+    const title = text(body.module.title).trim();
+    const phase = text(body.module.phase).trim();
+    const grade = text(body.module.grade).trim();
+    const semester = text(body.module.semester).trim();
+    if (!subjectCode) return Response.json({ error: "Mata pelajaran belum ditentukan." }, { status: 400 });
+    if (!title) return Response.json({ error: "Nama ATP wajib diisi." }, { status: 400 });
+    if (!phase || !grade) return Response.json({ error: "Fase dan kelas ATP belum ditentukan." }, { status: 400 });
+    if (semester !== "Ganjil" && semester !== "Genap") {
+      return Response.json({ error: "Semester ATP tidak valid." }, { status: 400 });
+    }
+    const subjectRow = (data.MAPEL ?? []).find((row) => text(row.kode_mapel) === subjectCode);
+    if (!subjectRow) return Response.json({ error: "Mata pelajaran tidak ditemukan." }, { status: 400 });
+    if (session.role === "teacher") {
+      const teacherId = entityId("PTK", session.userId);
+      if (!teacherCanManageModule(data.PENUGASAN ?? [], teacherId, subjectRow, grade, currentPeriodId)) {
+        return Response.json({ error: "Mata pelajaran ini berada di luar penugasan Anda pada periode ini." }, { status: 403 });
+      }
+    }
+    // Nama bab tidak boleh duplikat dalam lingkup mapel / fase / kelas /
+    // semester yang sama.
+    const titleClash = (data.ATP_MODUL ?? []).find((row) =>
+      text(row.kode_mapel) === subjectCode
+      && text(row.fase) === phase
+      && text(row.kelas) === grade
+      && text(row.semester) === semester
+      && text(row.judul_modul).trim().toLowerCase() === title.toLowerCase(),
+    );
+    if (titleClash) return Response.json({ error: "Nama ATP sudah digunakan pada mata pelajaran, fase, kelas, dan semester ini." }, { status: 400 });
+    // modul_id mengikuti pola data yang sudah ada: {kelas}-{urutan}-{slug},
+    // mis. x-01-hakikat-ilmu-ekonomi-kebutuhan-dan-kelangkaan. Urutan
+    // mengikuti nomor terbesar untuk mapel + fase + kelas itu (lintas
+    // semester, seperti data yang sudah ada).
+    const slug = title
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60)
+      .replace(/-+$/g, "") || "bab-baru";
+    const taken = new Set((data.ATP_MODUL ?? []).map((row) => text(row.modul_id)));
+    const sameScope = (data.ATP_MODUL ?? []).filter((row) =>
+      text(row.kode_mapel) === subjectCode && text(row.fase) === phase && text(row.kelas) === grade,
+    );
+    const gradeSlug = grade.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "x";
+    let order = Math.max(0, ...sameScope.map((row) => numberValue(row.urutan_modul))) + 1;
+    let moduleId = `${gradeSlug}-${String(order).padStart(2, "0")}-${slug}`;
+    while (taken.has(moduleId)) {
+      order += 1;
+      moduleId = `${gradeSlug}-${String(order).padStart(2, "0")}-${slug}`;
+    }
+    await driveUpsert("ATP_MODUL", {
+      modul_id: moduleId,
+      fase: phase,
+      nama_mapel: text(subjectRow.nama_mapel),
+      kode_mapel: subjectCode,
+      kelas: grade,
+      semester,
+      urutan_modul: order,
+      judul_modul: title,
+    }, ["modul_id"], operationContext);
+    return Response.json({ ok: true, moduleId });
+  }
+
   // Tambah / edit satu Tujuan Pembelajaran (TP) pada sebuah bab ATP.
   // TP tersimpan di tabel tujuan_pembelajaran; babnya harus sudah ada di
   // tabel atp_modul. Kode TP wajib unik dalam bab yang sama.
@@ -437,8 +509,11 @@ export async function handleAdminAction(
       && text(row.tp_id) !== text(body.objective?.id),
     );
     if (codeClash) return Response.json({ error: "Kode TP sudah digunakan pada bab ini." }, { status: 400 });
+    // TP yang diedit dicari di semua bab, bukan hanya di bab tujuan, agar
+    // TP bisa dipindah ke bab lain (termasuk bab ATP yang baru dibuat).
+    // Keunikan kode TP tetap diperiksa per bab tujuan di atas.
     const existing = body.objective.id
-      ? moduleObjectives.find((row) => text(row.tp_id) === text(body.objective?.id))
+      ? (data.TUJUAN_PEMBELAJARAN ?? []).find((row) => text(row.tp_id) === text(body.objective?.id))
       : undefined;
     if (body.objective.id && !existing) {
       return Response.json({ error: "Tujuan pembelajaran tidak ditemukan." }, { status: 404 });

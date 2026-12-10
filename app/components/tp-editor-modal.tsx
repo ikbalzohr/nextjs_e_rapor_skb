@@ -5,12 +5,18 @@ import { DialogFrame } from "./ui/dialog";
 import { Button, Card } from "./ui/primitives";
 import { Field, SelectInput, TextArea, TextInput } from "./ui/controls";
 
+// Nilai khusus pada pemilih Bab: membuat Bab / Unit ATP baru dari form ini.
+export const NEW_MODULE_VALUE = "__new__";
+
 export type TpEditorState = {
   id?: string;
   moduleId: string;
   code: string;
   description: string;
   jp: number;
+  // Judul Bab / Unit ATP baru; hanya dipakai bila moduleId bernilai
+  // NEW_MODULE_VALUE.
+  newModuleTitle?: string;
 };
 
 export type TpModuleOption = {
@@ -60,6 +66,8 @@ export default function TpEditorModal({
             <h3 id="tp-editor-title" className="mt-1 font-serif text-xl font-semibold tracking-[-0.03em] text-app-ink">{title}</h3>
             {selectedModule ? (
               <span className="mt-1 block text-[11.5px] text-app-muted">{selectedModule.moduleOrder}. {selectedModule.moduleTitle} - {selectedModule.subject}</span>
+            ) : editor.moduleId === NEW_MODULE_VALUE && modules.length ? (
+              <span className="mt-1 block text-[11.5px] text-app-muted">ATP baru - {modules[0].subject}</span>
             ) : null}
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup"><X size={18} /></Button>
@@ -69,13 +77,26 @@ export default function TpEditorModal({
           <Field label="Bab / Unit ATP" className="md:col-span-2">
             <SelectInput
               value={editor.moduleId}
-              onChange={(event) => onFieldChange("moduleId", event.target.value)}
+              onChange={(event) => {
+                onFieldChange("moduleId", event.target.value);
+                if (event.target.value !== NEW_MODULE_VALUE) onFieldChange("newModuleTitle", "");
+              }}
             >
               {modules.map((item) => (
                 <option value={item.moduleId} key={item.moduleId}>{item.moduleOrder}. {item.moduleTitle}</option>
               ))}
+              <option value={NEW_MODULE_VALUE}>+ Tambah ATP baru…</option>
             </SelectInput>
           </Field>
+          {editor.moduleId === NEW_MODULE_VALUE ? (
+            <Field label="Nama ATP baru" className="md:col-span-2">
+              <TextInput
+                value={editor.newModuleTitle ?? ""}
+                onChange={(event) => onFieldChange("newModuleTitle", event.target.value)}
+                placeholder="Contoh: Fotosintesis dan respirasi"
+              />
+            </Field>
+          ) : null}
           <Field label="Kode TP">
             <TextInput
               value={editor.code}
@@ -100,7 +121,7 @@ export default function TpEditorModal({
               placeholder="Tulis tujuan pembelajaran sesuai ATP, tanpa awalan kode TP."
             />
           </Field>
-          <div className="text-[11.5px] leading-5 text-app-muted md:col-span-2">Kode TP harus unik dalam bab yang sama. TP yang baru langsung tampil di Bank TP dan di kartu TP pada Input Nilai setelah disimpan.</div>
+          <div className="text-[11.5px] leading-5 text-app-muted md:col-span-2">Kode TP harus unik dalam bab yang sama. Pilih &quot;+ Tambah ATP baru…&quot; untuk membuat bab baru pada mata pelajaran, fase, kelas, dan semester yang sedang dibuka. TP yang baru langsung tampil di Bank TP dan di kartu TP pada Input Nilai setelah disimpan.</div>
         </div>
 
         <footer className="flex items-center justify-end gap-2 border-t border-app-border px-5 py-4 md:px-6">
