@@ -61,6 +61,8 @@ export type BootstrapAction =
   | "deleteAssignment"
   | "upsertObjective"
   | "createModule"
+  | "updateModule"
+  | "deleteModule"
   | "reportLock";
 
 export type BootstrapBody = {
@@ -94,6 +96,10 @@ export type BootstrapBody = {
   assignment?: { id?: number; userId: number; subjectId: number; className: string };
   objective?: { id?: string; moduleId: string; code: string; description: string; jp?: number };
   module?: { subjectCode: string; title: string; phase: string; grade: string; semester: string };
+  // Kelola Bab / Unit ATP mandiri: updateModule memakai moduleId +
+  // moduleTitle; deleteModule memakai moduleId.
+  moduleId?: string;
+  moduleTitle?: string;
   settings?: {
     schoolName?: string;
     npsn?: string;

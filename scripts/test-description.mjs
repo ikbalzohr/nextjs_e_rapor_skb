@@ -197,5 +197,83 @@ check("fase_e_ipse_sources", eq(JSON.stringify(ipseRow?.sourceCodes), JSON.strin
 const ipaeRow = faseE.find((row) => row.code === "C-IPAE");
 check("fase_e_ipae_sources", eq(JSON.stringify(ipaeRow?.sourceCodes), JSON.stringify(["C-BIO", "C-KIM", "C-FIS"])), JSON.stringify(ipaeRow?.sourceCodes));
 
+// Deskripsi mengikuti perubahan ATP/TP (dihitung on-the-fly dari data TP
+// live di buildReportScoresFor): menambah, mengedit teks, atau menghapus
+// TP harus mengubah deskripsi rapor/PDF — tidak ada deskripsi tersimpan.
+const baseObjectives = [
+  { description: "mengenal bilangan cacah", score: 88 },
+  { description: "membandingkan bilangan sederhana", score: 65 },
+];
+const baseDesc = buildCompetencyDescription({ phase: "A", objectives: baseObjectives, asas: null });
+check("desc_base_score_76_5", eq(baseDesc.score, 76.5), `score=${baseDesc.score}`);
+
+// (a) TP ditambah: nilai akhir dan deskripsi ikut berubah.
+const addedDesc = buildCompetencyDescription({
+  phase: "A",
+  objectives: [...baseObjectives, { description: "menjumlahkan bilangan dua angka", score: 90 }],
+  asas: null,
+});
+check("desc_add_tp_score_81", eq(addedDesc.score, 81), `score=${addedDesc.score}`);
+check(
+  "desc_add_tp_text",
+  addedDesc.description.includes("menjumlahkan bilangan dua angka"),
+  addedDesc.description,
+);
+
+// (a2) Teks TP diedit: deskripsi memakai teks baru, bukan teks lama.
+const editedDesc = buildCompetencyDescription({
+  phase: "A",
+  objectives: [
+    { description: "mengenal bilangan cacah sampai seratus", score: 88 },
+    { description: "membandingkan bilangan sederhana", score: 65 },
+  ],
+  asas: null,
+});
+check(
+  "desc_edit_tp_text",
+  editedDesc.description.includes("mengenal bilangan cacah sampai seratus")
+    && !editedDesc.description.includes("mengenal bilangan cacah,"),
+  editedDesc.description,
+);
+
+// (b) TP dihapus: nilai akhir dan deskripsi ikut berubah.
+const removedDesc = buildCompetencyDescription({
+  phase: "A",
+  objectives: [baseObjectives[0]],
+  asas: null,
+});
+check("desc_remove_tp_score_88", eq(removedDesc.score, 88), `score=${removedDesc.score}`);
+check(
+  "desc_remove_tp_text",
+  !removedDesc.description.includes("membandingkan bilangan sederhana"),
+  removedDesc.description,
+);
+
+// (c) Deskripsi gabungan IPA/IPS berubah bila TP salah satu komponen
+// dihapus: tanpa TP Fisika (100), gabungan (72+100)/2 = 86 dan teks
+// Fisika hilang dari deskripsi.
+const mergedWithoutFisika = buildMergedCompetencyDescription({
+  phase: "E",
+  components: [
+    {
+      objectives: [
+        { description: "mengenal keanekaragaman hayati", score: 72 },
+        { description: "menjelaskan peran virus", score: 72 },
+        { description: "menganalisis perubahan lingkungan", score: 72 },
+        { description: "memahami ekosistem", score: 72 },
+      ],
+      asas: 72,
+    },
+    { objectives: [{ description: "menulis persamaan reaksi kimia", score: 100 }], asas: 100 },
+    { objectives: [], asas: null },
+  ],
+});
+check("merged_remove_tp_final_86", eq(mergedWithoutFisika.score, 86), `score=${mergedWithoutFisika.score}`);
+check(
+  "merged_remove_tp_text",
+  !mergedWithoutFisika.description.includes("menghitung gaya dan gerak"),
+  mergedWithoutFisika.description,
+);
+
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

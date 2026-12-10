@@ -11,6 +11,7 @@ import {
   PencilLine,
   Plus,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import { useState } from "react";
 import { bookSources, cpRows } from "../static-data";
@@ -39,10 +40,14 @@ type Props = {
   semesterLabel: "Ganjil" | "Genap";
   moduleOptions: AtpModuleRecord[];
   // Admin dan guru pengampu: tambah dan edit TP (guru hanya pada mapel
-  // penugasannya). Wali kelas hanya melihat.
+  // penugasannya). Wali kelas hanya melihat. Kelola ATP (tambah / edit /
+  // hapus bab) mengikuti cakupan yang sama.
   canManageTp: boolean;
   onAddObjective: () => void;
   onEditObjective: (objective: AtpObjectiveRecord) => void;
+  onAddModule: () => void;
+  onEditModule: () => void;
+  onDeleteModule: () => void;
   onProgramChange: (program: Program) => void;
   onPhaseChange: (phase: string) => void;
   onGradeChange: (grade: string) => void;
@@ -68,6 +73,9 @@ export default function CurriculumView({
   canManageTp,
   onAddObjective,
   onEditObjective,
+  onAddModule,
+  onEditModule,
+  onDeleteModule,
   onProgramChange,
   onPhaseChange,
   onGradeChange,
@@ -174,8 +182,13 @@ export default function CurriculumView({
           meta={(
             <span className="flex items-center gap-2">
               <Badge variant="blue">{activeObjectives.length} TP pada bab terpilih</Badge>
-              {canManageTp && activeModule ? (
-                <Button size="sm" variant="primary" onClick={onAddObjective}><Plus size={15} /> Tambah TP</Button>
+              {canManageTp ? (
+                <>
+                  <Button size="sm" onClick={onAddModule}><Plus size={15} /> Tambah ATP</Button>
+                  {activeModule ? (
+                    <Button size="sm" variant="primary" onClick={onAddObjective}><Plus size={15} /> Tambah TP</Button>
+                  ) : null}
+                </>
               ) : null}
             </span>
           )}
@@ -197,7 +210,19 @@ export default function CurriculumView({
                 <strong className="block text-[13px] font-semibold text-app-ink">{activeModule.moduleOrder}. {activeModule.moduleTitle}</strong>
                 <span className="mt-1 block text-[11.5px] text-app-muted">{activeSubjectName} - Fase {effectivePhase} - Kelas {effectiveGrade} - {semesterLabel}</span>
               </div>
-              <a className="inline-flex items-center gap-1 text-[12px] font-semibold text-app-blue hover:text-app-ink" href={activeModule.sourceUrl} target="_blank" rel="noreferrer">Buka perangkat ajar <ChevronRight size={15} /></a>
+              <span className="flex items-center gap-2">
+                {canManageTp ? (
+                  <>
+                    <Button variant="ghost" size="icon" onClick={onEditModule} aria-label={`Edit ${activeModule.moduleTitle}`} title={`Edit ${activeModule.moduleTitle}`}>
+                      <PencilLine size={16} />
+                    </Button>
+                    <Button variant="danger" size="icon" onClick={onDeleteModule} aria-label={`Hapus ${activeModule.moduleTitle}`} title={`Hapus ${activeModule.moduleTitle}`}>
+                      <Trash2 size={15} />
+                    </Button>
+                  </>
+                ) : null}
+                <a className="inline-flex items-center gap-1 text-[12px] font-semibold text-app-blue hover:text-app-ink" href={activeModule.sourceUrl} target="_blank" rel="noreferrer">Buka perangkat ajar <ChevronRight size={15} /></a>
+              </span>
             </div>
             <TableShell>
               <DataTable>

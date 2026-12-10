@@ -3,6 +3,7 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { StaffRecord } from "./components/staff-master-table";
 import MasterEditorModal from "./components/master-editor-modal";
+import ModuleEditorModal, { type ModuleEditorState } from "./components/module-editor-modal";
 import TpEditorModal, { NEW_MODULE_VALUE, type TpEditorState } from "./components/tp-editor-modal";
 import { AppLoadError, AppLoadingState } from "./components/ui/app-state";
 import { ConfirmDialog, UnsavedChangesDialog } from "./components/ui/dialog";
@@ -104,6 +105,8 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [masterEditor, setMasterEditor] = useState<MasterEditor | null>(null);
   // Editor tambah / edit Tujuan Pembelajaran (khusus admin).
   const [tpEditor, setTpEditor] = useState<TpEditorState | null>(null);
+  // Editor tambah / edit Bab / Unit ATP yang berdiri sendiri.
+  const [moduleEditor, setModuleEditor] = useState<ModuleEditorState | null>(null);
   const [loadingPeriodData, setLoadingPeriodData] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -669,6 +672,95 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     setSaving(false);
   };
 
+  const setModuleEditorField = (field: string, value: string | number) => setModuleEditor((current) => current ? ({ ...current, [field]: value }) : current);
+
+  // Tambah Bab / Unit ATP mandiri (tanpa harus menambah TP dulu).
+  // Bab baru memakai mata pelajaran / fase / kelas / semester yang sedang
+  // dibuka di Bank TP.
+  const openNewModule = () => {
+    setModuleEditor({ title: "" });
+  };
+
+  const openEditModule = () => {
+    if (!activeModule) return;
+    setModuleEditor({ moduleId: activeModule.moduleId, title: activeModule.moduleTitle });
+  };
+
+  const saveModule = async () => {
+    if (!moduleEditor) return;
+    const title = moduleEditor.title.trim();
+    if (!title) {
+      showToast("Nama ATP wajib diisi.", "danger");
+      return;
+    }
+    // Nama bab tidak boleh duplikat dalam lingkup yang sedang tampil
+    // (bab yang diedit sendiri lolos); server memeriksa ulang.
+    const clash = moduleOptions.find((item) =>
+      item.moduleId !== moduleEditor.moduleId
+      && item.moduleTitle.trim().toLowerCase() === title.toLowerCase(),
+    );
+    if (clash) {
+      showToast("Nama ATP sudah digunakan pada mata pelajaran, fase, kelas, dan semester ini.", "danger");
+      return;
+    }
+    setSaving(true);
+    const created = await persistJson(
+      moduleEditor.moduleId
+        ? { action: "updateModule", moduleId: moduleEditor.moduleId, moduleTitle: title, ...loadedPeriod }
+        : {
+          action: "createModule",
+          module: {
+            subjectCode: effectiveSubjectCode,
+            title,
+            phase: effectivePhase,
+            grade: effectiveGrade,
+            semester: semesterLabel,
+          },
+          ...loadedPeriod,
+        },
+    );
+    if (created.ok) {
+      await refreshPeriodData();
+      // Bab baru langsung dipilih supaya hasilnya terlihat.
+      if (typeof created.data?.moduleId === "string" && created.data.moduleId) setModuleId(created.data.moduleId);
+      setModuleEditor(null);
+      showToast(moduleEditor.moduleId ? "Bab / unit ATP berhasil diperbarui." : "Bab / unit ATP berhasil ditambahkan.");
+    } else {
+      showToast(lastPersistErrorRef.current ?? "Bab / unit ATP belum berhasil disimpan.", "danger");
+    }
+    setSaving(false);
+  };
+
+  // Hapus Bab / Unit ATP beserta TP-TP di dalamnya. Dialog menampilkan
+  // jumlah TP; bila ada TP yang sudah dinilai, server menolak penghapusan
+  // dan penolakan itu ditampilkan apa adanya.
+  const removeModule = () => {
+    if (!activeModule) return;
+    const moduleTitle = `${activeModule.moduleOrder}. ${activeModule.moduleTitle}`;
+    const objectiveCount = activeModule.objectives.length;
+    setConfirmRequest({
+      title: `Hapus Bab "${moduleTitle}"?`,
+      description: objectiveCount
+        ? `Bab ini berisi ${objectiveCount} tujuan pembelajaran yang ikut terhapus. Bila ada TP di dalamnya yang sudah dinilai, penghapusan ditolak dan tidak ada data yang berubah.`
+        : "Bab ini belum berisi tujuan pembelajaran.",
+      confirmLabel: "Hapus bab",
+      tone: "danger",
+      onConfirm: async () => {
+        setSaving(true);
+        const removed = await persistJson({ action: "deleteModule", moduleId: activeModule.moduleId, ...loadedPeriod });
+        if (removed.ok) {
+          await refreshPeriodData();
+          setModuleId("");
+          const deletedCount = typeof removed.data?.deletedObjectives === "number" ? removed.data.deletedObjectives : 0;
+          showToast(deletedCount > 0 ? `Bab "${moduleTitle}" dihapus beserta ${deletedCount} tujuan pembelajaran.` : `Bab "${moduleTitle}" dihapus.`);
+        } else {
+          showToast(lastPersistErrorRef.current ?? "Bab / unit ATP belum berhasil dihapus.", "danger");
+        }
+        setSaving(false);
+      },
+    });
+  };
+
   const removeMasterRecord = (kind: MasterEditorKind, id: number, label: string, extra?: Record<string, unknown>) => {
     setConfirmRequest({
       title: `Hapus ${label}?`,
@@ -1052,6 +1144,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       canManageTp={canInputActiveScope}
       onAddObjective={openNewObjective}
       onEditObjective={openEditObjective}
+      onAddModule={openNewModule}
+      onEditModule={openEditModule}
+      onDeleteModule={removeModule}
       onProgramChange={changeProgram}
       onPhaseChange={changePhase}
       onGradeChange={changeGrade}
@@ -1070,6 +1165,22 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       onClose={() => setTpEditor(null)}
       onFieldChange={setTpEditorField}
       onSave={saveTpObjective}
+    />
+  );
+
+  const renderModuleEditor = () => (
+    <ModuleEditorModal
+      editor={moduleEditor}
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      subjectName={activeSubjectName}
+      phase={effectivePhase}
+      grade={effectiveGrade}
+      semesterLabel={semesterLabel}
+      saving={saving}
+      onClose={() => setModuleEditor(null)}
+      onFieldChange={setModuleEditorField}
+      onSave={saveModule}
     />
   );
 
@@ -1430,6 +1541,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         <>
           {renderMasterEditor()}
           {renderTpEditor()}
+          {renderModuleEditor()}
           <ConfirmDialog
             open={Boolean(confirmRequest)}
             title={confirmRequest?.title ?? ""}

@@ -6,6 +6,7 @@ import {
 import {
   booleanValue,
   driveDelete,
+  driveList,
   driveUpsert,
   entityId,
   nextNumericId,
@@ -481,6 +482,90 @@ export async function handleAdminAction(
       judul_modul: title,
     }, ["modul_id"], operationContext);
     return Response.json({ ok: true, moduleId });
+  }
+
+  // Ubah judul satu Bab / Unit ATP yang sudah ada. Admin bebas; guru
+  // pengampu hanya pada mapel penugasan aktifnya di periode ini; wali
+  // kelas tidak. Judul tidak boleh duplikat dalam lingkup mapel / fase /
+  // kelas / semester yang sama (bab yang diedit sendiri lolos).
+  if (body.action === "updateModule") {
+    if (session.role !== "admin" && session.role !== "teacher") {
+      return Response.json({ error: "Wali kelas tidak dapat mengubah ATP." }, { status: 403 });
+    }
+    const moduleId = text(body.moduleId).trim();
+    const title = text(body.moduleTitle).trim();
+    if (!moduleId) return Response.json({ error: "Bab / unit ATP tidak ditemukan." }, { status: 400 });
+    if (!title) return Response.json({ error: "Nama ATP wajib diisi." }, { status: 400 });
+    const moduleRow = (data.ATP_MODUL ?? []).find((row) => text(row.modul_id) === moduleId);
+    if (!moduleRow) return Response.json({ error: "Bab / unit ATP tidak ditemukan." }, { status: 404 });
+    if (session.role === "teacher") {
+      const teacherId = entityId("PTK", session.userId);
+      const subjectRow = (data.MAPEL ?? []).find((row) => text(row.kode_mapel) === text(moduleRow.kode_mapel));
+      if (!subjectRow || !teacherCanManageModule(data.PENUGASAN ?? [], teacherId, subjectRow, moduleRow.kelas, currentPeriodId)) {
+        return Response.json({ error: "Bab / unit ATP ini berada di luar mata pelajaran penugasan Anda pada periode ini." }, { status: 403 });
+      }
+    }
+    const titleClash = (data.ATP_MODUL ?? []).find((row) =>
+      text(row.modul_id) !== moduleId
+      && text(row.kode_mapel) === text(moduleRow.kode_mapel)
+      && text(row.fase) === text(moduleRow.fase)
+      && text(row.kelas) === text(moduleRow.kelas)
+      && text(row.semester) === text(moduleRow.semester)
+      && text(row.judul_modul).trim().toLowerCase() === title.toLowerCase(),
+    );
+    if (titleClash) return Response.json({ error: "Nama ATP sudah digunakan pada mata pelajaran, fase, kelas, dan semester ini." }, { status: 400 });
+    await driveUpsert("ATP_MODUL", {
+      ...moduleRow,
+      judul_modul: title,
+    }, ["modul_id"], operationContext);
+    return Response.json({ ok: true, moduleId });
+  }
+
+  // Hapus satu Bab / Unit ATP beserta TP-TP di dalamnya.
+  // PENGAMAN (wajib): bila ada TP di bab ini yang sudah punya nilai, hapus
+  // DITOLAK — nilai yang sudah diinput tidak boleh ikut terhapus diam-diam.
+  // Karena bab/TP berlaku lintas periode, penjaga memeriksa nilai di SEMUA
+  // periode (bukan hanya periode aktif) lewat daftar nilai mapel itu.
+  // Bila belum ada nilai, TP dihapus eksplisit berurutan baru babnya,
+  // supaya perilaku sama di semua penyedia database (tanpa mengandalkan
+  // cascade FK). Admin bebas; guru pengampu hanya pada mapel penugasan
+  // aktifnya di periode ini; wali kelas tidak.
+  if (body.action === "deleteModule") {
+    if (session.role !== "admin" && session.role !== "teacher") {
+      return Response.json({ error: "Wali kelas tidak dapat menghapus ATP." }, { status: 403 });
+    }
+    const moduleId = text(body.moduleId).trim();
+    if (!moduleId) return Response.json({ error: "Bab / unit ATP tidak ditemukan." }, { status: 400 });
+    const moduleRow = (data.ATP_MODUL ?? []).find((row) => text(row.modul_id) === moduleId);
+    if (!moduleRow) return Response.json({ error: "Bab / unit ATP tidak ditemukan." }, { status: 404 });
+    if (session.role === "teacher") {
+      const teacherId = entityId("PTK", session.userId);
+      const subjectRow = (data.MAPEL ?? []).find((row) => text(row.kode_mapel) === text(moduleRow.kode_mapel));
+      if (!subjectRow || !teacherCanManageModule(data.PENUGASAN ?? [], teacherId, subjectRow, moduleRow.kelas, currentPeriodId)) {
+        return Response.json({ error: "Bab / unit ATP ini berada di luar mata pelajaran penugasan Anda pada periode ini." }, { status: 403 });
+      }
+    }
+    const moduleObjectives = (data.TUJUAN_PEMBELAJARAN ?? []).filter((row) => text(row.modul_id) === moduleId);
+    const objectiveIds = new Set(moduleObjectives.map((row) => text(row.tp_id)));
+    // Penjaga lintas periode: bila pengecekan ini gagal, penghapusan ikut
+    // gagal (fail-closed) supaya nilai tidak terhapus tanpa penjaga.
+    const subjectScores = await driveList("NILAI", { kode_mapel: text(moduleRow.kode_mapel) });
+    const scoredCount = subjectScores.filter((row) => objectiveIds.has(text(row.tp_id))).length;
+    if (scoredCount > 0) {
+      return Response.json({
+        error: `Bab / unit ATP ini tidak dapat dihapus karena sudah ada ${scoredCount} nilai tersimpan pada TP di dalamnya.`,
+      }, { status: 400 });
+    }
+    const operations: DriveOperation[] = [
+      ...moduleObjectives.map((row) => ({
+        action: "delete" as const,
+        table: "TUJUAN_PEMBELAJARAN" as const,
+        where: { tp_id: text(row.tp_id) },
+      })),
+      { action: "delete", table: "ATP_MODUL", where: { modul_id: moduleId } },
+    ];
+    await runOperations(operations, operationContext);
+    return Response.json({ ok: true, moduleId, deletedObjectives: moduleObjectives.length });
   }
 
   // Tambah / edit satu Tujuan Pembelajaran (TP) pada sebuah bab ATP.
