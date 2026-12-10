@@ -97,6 +97,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [saving, setSaving] = useState(false);
   const [savingScores, setSavingScores] = useState(false);
   const [scoreSaveStatus, setScoreSaveStatus] = useState<"saved" | "dirty" | "error">("saved");
+  // Pesan error simpan terakhir — ditampilkan menetap di Input Nilai supaya
+  // penyebab kegagalan tetap terlihat setelah toast 3 detik hilang.
+  const [scoreSaveError, setScoreSaveError] = useState<string | null>(null);
   const [pendingScores, setPendingScores] = useState<Record<string, ScoreDraft>>({});
   const [pendingAsas, setPendingAsas] = useState<Record<string, number>>({});
   // Potret kehadiran terakhir yang tersimpan di server, untuk menandai
@@ -873,6 +876,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       },
     }));
     setScoreSaveStatus("dirty");
+    setScoreSaveError(null);
   };
 
   const updateAsas = (studentId: number, value: number) => {
@@ -893,6 +897,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     );
     setPendingAsas((current) => ({ ...current, [asasKey]: normalizedAsas }));
     setScoreSaveStatus("dirty");
+    setScoreSaveError(null);
   };
 
   const saveScores = async (): Promise<boolean> => {
@@ -940,12 +945,14 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         savedCount += asasPayload.count ?? asasItems.length;
       }
       setScoreSaveStatus("saved");
+      setScoreSaveError(null);
       setLastSyncedAt(new Date().toISOString());
       setSyncState("saved");
       showToast(`${savedCount} perubahan nilai berhasil disimpan ke database.`);
       return true;
     } catch (error) {
       setScoreSaveStatus("error");
+      setScoreSaveError(error instanceof Error ? error.message : "Nilai belum berhasil disimpan.");
       setSyncState("error");
       showToast(error instanceof Error ? error.message : "Nilai belum berhasil disimpan.");
       return false;
@@ -1159,6 +1166,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       pendingScoreCount={pendingScoreCount}
       savingScores={savingScores}
       scoreSaveStatus={scoreSaveStatus}
+      scoreSaveError={scoreSaveError}
       effectiveProgram={effectiveProgram}
       programOptions={programOptions}
       effectivePhase={effectivePhase}

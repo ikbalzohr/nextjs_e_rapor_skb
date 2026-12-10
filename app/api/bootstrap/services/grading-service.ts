@@ -4,11 +4,25 @@ import {
   entityId,
   numberValue,
   text,
+  type DriveBootstrapData,
   type DriveOperation,
 } from "../../../../db/database";
 import { teacherCanGrade } from "../bootstrap-mapper";
-import { runOperations, safeFragment } from "../bootstrap-shared";
+import { rowId, runOperations, safeFragment } from "../bootstrap-shared";
 import type { BootstrapBody, BootstrapServiceContext } from "../bootstrap-types";
+
+// ID peserta di klien berbentuk numerik (numericId) sehingga nol di depan
+// NISN hilang — mis. PD-0023252223 menjadi 23252223. Membangun kembali
+// peserta_id dari angka itu ("PD-23252223") tidak cocok dengan baris
+// aslinya, sehingga simpan nilai gagal 404 untuk peserta dengan NISN
+// berawalan 0 (185 dari 388 peserta). Selesaikan selalu ke peserta_id
+// asli dari data yang sudah dimuat — pola rowId yang sama dipakai
+// student-service untuk elektif dan kehadiran.
+function resolveParticipantId(data: DriveBootstrapData, studentId: number): string {
+  if (!studentId) return "";
+  return rowId(data.PESERTA_PERIODE ?? [], "peserta_id", studentId)
+    || rowId(data.PESERTA_DIDIK ?? [], "peserta_id", studentId);
+}
 
 export async function handleGradingAction(
   body: BootstrapBody,
@@ -22,21 +36,24 @@ export async function handleGradingAction(
     if (scoreItems.length > 2000) return Response.json({ error: "Perubahan nilai terlalu banyak untuk satu kali penyimpanan." }, { status: 400 });
     if (session.role === "homeroom") return Response.json({ error: "Wali kelas tidak memiliki akses input nilai mapel." }, { status: 403 });
 
+    const data = context.data ?? (await driveBootstrap(period.academicYear, period.semester)).data;
     const normalizedItems = scoreItems.map((item) => ({
       studentId: numberValue(item.studentId),
-      participantId: item.studentId ? entityId("PD", numberValue(item.studentId), 4) : "",
+      participantId: resolveParticipantId(data, numberValue(item.studentId)),
       subjectCode: text(item.subjectCode),
       objectiveOrder: numberValue(item.objectiveOrder),
       tpId: text(item.tpId),
       score: Math.max(0, Math.min(100, numberValue(item.score))),
     }));
-    if (normalizedItems.some((item) => !item.participantId || !item.subjectCode || !item.tpId)) {
+    if (normalizedItems.some((item) => !item.studentId || !item.subjectCode || !item.tpId)) {
       return Response.json({ error: "Terdapat data nilai yang tidak lengkap." }, { status: 400 });
+    }
+    if (normalizedItems.some((item) => !item.participantId)) {
+      return Response.json({ error: "Peserta didik atau mata pelajaran tidak ditemukan." }, { status: 404 });
     }
 
     if (session.role === "teacher") {
       const teacherId = entityId("PTK", session.userId);
-      const data = context.data ?? (await driveBootstrap(period.academicYear, period.semester)).data;
       const learners = data.PESERTA_PERIODE ?? [];
       const subjectRows = data.MAPEL ?? [];
       const assignmentRows = data.PENUGASAN ?? [];
@@ -82,19 +99,22 @@ export async function handleGradingAction(
     if (asasItems.length > 2000) return Response.json({ error: "Perubahan nilai ASAS terlalu banyak untuk satu kali penyimpanan." }, { status: 400 });
     if (session.role === "homeroom") return Response.json({ error: "Wali kelas tidak memiliki akses input nilai mapel." }, { status: 403 });
 
+    const data = context.data ?? (await driveBootstrap(period.academicYear, period.semester)).data;
     const normalizedItems = asasItems.map((item) => ({
       studentId: numberValue(item.studentId),
-      participantId: item.studentId ? entityId("PD", numberValue(item.studentId), 4) : "",
+      participantId: resolveParticipantId(data, numberValue(item.studentId)),
       subjectCode: text(item.subjectCode),
       score: Math.max(0, Math.min(100, numberValue(item.score))),
     }));
-    if (normalizedItems.some((item) => !item.participantId || !item.subjectCode)) {
+    if (normalizedItems.some((item) => !item.studentId || !item.subjectCode)) {
       return Response.json({ error: "Terdapat data nilai ASAS yang tidak lengkap." }, { status: 400 });
+    }
+    if (normalizedItems.some((item) => !item.participantId)) {
+      return Response.json({ error: "Peserta didik atau mata pelajaran tidak ditemukan." }, { status: 404 });
     }
 
     if (session.role === "teacher") {
       const teacherId = entityId("PTK", session.userId);
-      const data = context.data ?? (await driveBootstrap(period.academicYear, period.semester)).data;
       const learners = data.PESERTA_PERIODE ?? [];
       const subjectRows = data.MAPEL ?? [];
       const assignmentRows = data.PENUGASAN ?? [];
@@ -126,15 +146,17 @@ export async function handleGradingAction(
   }
 
   if (body.action === "score") {
-    const participantId = body.studentId ? entityId("PD", body.studentId, 4) : "";
+    const data = context.data ?? (await driveBootstrap(period.academicYear, period.semester)).data;
+    const studentId = numberValue(body.studentId);
+    const participantId = resolveParticipantId(data, studentId);
     const subjectCode = body.subjectCode ?? "DEMO";
     const objectiveOrder = body.objectiveOrder ?? (body.scoreIndex === undefined ? 0 : body.scoreIndex + 1);
     const tpIdValue = body.tpId || `DEMO-TP-${objectiveOrder}`;
-    if (!participantId || !tpIdValue || body.score === undefined) return Response.json({ error: "Data nilai tidak lengkap." }, { status: 400 });
+    if (!studentId || !tpIdValue || body.score === undefined) return Response.json({ error: "Data nilai tidak lengkap." }, { status: 400 });
+    if (!participantId) return Response.json({ error: "Peserta didik atau mata pelajaran tidak ditemukan." }, { status: 404 });
     if (session.role === "homeroom") return Response.json({ error: "Wali kelas tidak memiliki akses input nilai mapel." }, { status: 403 });
 
     if (session.role === "teacher") {
-      const data = context.data ?? (await driveBootstrap(period.academicYear, period.semester)).data;
       const learner = (data.PESERTA_PERIODE ?? []).find((row) => text(row.peserta_id) === participantId);
       const subject = (data.MAPEL ?? []).find((row) => text(row.kode_mapel) === subjectCode);
       if (!learner || !subject) return Response.json({ error: "Peserta didik atau mata pelajaran tidak ditemukan." }, { status: 404 });

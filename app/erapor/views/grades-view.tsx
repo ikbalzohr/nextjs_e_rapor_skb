@@ -25,6 +25,7 @@ type Props = {
   pendingScoreCount: number;
   savingScores: boolean;
   scoreSaveStatus: "saved" | "dirty" | "error";
+  scoreSaveError: string | null;
   effectiveProgram: Program;
   programOptions: Program[];
   effectivePhase: string;
@@ -59,6 +60,7 @@ export default function GradesView({
   pendingScoreCount,
   savingScores,
   scoreSaveStatus,
+  scoreSaveError,
   effectiveProgram,
   programOptions,
   effectivePhase,
@@ -303,7 +305,7 @@ export default function GradesView({
 
       {(pendingScoreCount > 0 || savingScores || scoreSaveStatus === "error") ? (
         <div className="fixed bottom-4 left-1/2 z-40 flex w-[min(92vw,620px)] -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-app-border bg-white p-3 shadow-[0_16px_48px_rgba(0,8,20,.18)]" role="status" aria-live="polite">
-          <span className="text-[12px] font-medium text-app-muted">{scoreSaveStatus === "error" ? "Nilai belum tersimpan" : savingScores ? "Sedang menyimpan" : `${pendingScoreCount} perubahan`}</span>
+          <span className="text-[12px] font-medium text-app-muted">{scoreSaveStatus === "error" ? (scoreSaveError ?? "Nilai belum tersimpan") : savingScores ? "Sedang menyimpan" : `${pendingScoreCount} perubahan`}</span>
           <Button variant="primary" onClick={() => void onSaveScores()} disabled={savingScores || !pendingScoreCount || !canInputActiveScope || reportLocked}>
             {savingScores ? <RefreshCw size={17} /> : <Check size={17} />}
             {savingScores ? "Menyimpan nilai..." : pendingScoreCount ? `Simpan Nilai (${pendingScoreCount})` : "Nilai sudah tersimpan"}
