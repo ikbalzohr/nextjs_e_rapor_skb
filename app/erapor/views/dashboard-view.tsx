@@ -23,7 +23,7 @@ import {
   ProgressBar,
   cn,
 } from "../../components/ui/primitives";
-import { buildReportReadinessMetrics } from "../dashboard-metrics";
+import { buildReportReadinessMetrics, dedupeAssignments } from "../dashboard-metrics";
 import { formatReportDate } from "../report-utils";
 import type {
   AssignmentRecord,
@@ -100,6 +100,14 @@ export default function DashboardView({
   const readiness = useMemo(
     () => buildReportReadinessMetrics(students, atpModules, settings.semester),
     [atpModules, settings.semester, students],
+  );
+
+  // Angka "Mapel Dipantau" di Ringkasan wali kelas harus sama dengan jumlah
+  // baris Rekap: penugasan ganda (satu pamong + mapel + kelas tercatat dua
+  // kali di database) dihitung sekali, seperti di buildAssignmentProgressMetrics.
+  const monitoredAssignmentCount = useMemo(
+    () => dedupeAssignments(assignments).length,
+    [assignments],
   );
 
   const priorities = useMemo(() => {
@@ -222,7 +230,7 @@ export default function DashboardView({
     : isHomeroom
       ? [
           { label: "Warga Belajar", value: students.length, detail: `${classGroups.length} rombel binaan aktif`, icon: <Users size={20} />, iconClass: "bg-app-blue/10 text-app-blue" },
-          { label: "Mapel Dipantau", value: assignments.length, detail: `${subjects.length} mata pelajaran pada rombel binaan`, icon: <FileSpreadsheet size={20} />, iconClass: "bg-app-accent-soft text-app-navy" },
+          { label: "Mapel Dipantau", value: monitoredAssignmentCount, detail: `${subjects.length} mata pelajaran pada rombel binaan`, icon: <FileSpreadsheet size={20} />, iconClass: "bg-app-accent-soft text-app-navy" },
           { label: "Nilai Terisi", value: readiness.completedSubjectSlots, detail: `${readiness.totalSubjectSlots} slot mata pelajaran pada rapor kelas`, icon: <CheckCircle2 size={20} />, iconClass: "bg-app-success/10 text-app-success" },
           { label: "Rapor Siap", value: readiness.readyReports, detail: readiness.totalReports ? `${readiness.totalReports - readiness.readyReports} masih perlu dilengkapi` : "Belum ada rapor pada rombel binaan", icon: <FileText size={20} />, iconClass: "bg-app-navy/10 text-app-navy" },
         ]

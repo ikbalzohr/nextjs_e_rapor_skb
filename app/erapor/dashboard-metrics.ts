@@ -247,18 +247,14 @@ function phaseLabelFromStudents(
   return phases.join(", ");
 }
 
-export function buildAssignmentProgressMetrics(
-  assignments: AssignmentRecord[],
-  students: Student[],
-  atpModules: AtpModuleRecord[],
-  semester: number,
-): AssignmentProgressMetric[] {
-  // Satu penugasan bisa tercatat dua kali di database untuk pamong, mapel,
-  // program, dan kelas yang sama (mis. B-IPS di PER-2627-1: TGS-033 dan
-  // TGS-050). Datanya tidak dihapus — baris digabungkan di tampilan supaya
-  // satu mapel tampil satu baris di Rekap wali kelas.
+// Menggabungkan penugasan yang tercatat dua kali di database untuk pamong,
+// mapel, program, dan kelas yang sama (mis. B-IPS di PER-2627-1: TGS-033
+// dan TGS-050). Datanya tidak dihapus — baris digabungkan di tampilan supaya
+// satu mapel tampil satu baris. Guru berbeda untuk mapel+kelas yang sama
+// tetap dihitung terpisah (kunci mencakup teacherId).
+export function dedupeAssignments(assignments: AssignmentRecord[]): AssignmentRecord[] {
   const seenAssignments = new Set<string>();
-  const uniqueAssignments = assignments.filter((assignment) => {
+  return assignments.filter((assignment) => {
     const key = [
       assignment.teacherId,
       assignment.subjectCode,
@@ -269,6 +265,15 @@ export function buildAssignmentProgressMetrics(
     seenAssignments.add(key);
     return true;
   });
+}
+
+export function buildAssignmentProgressMetrics(
+  assignments: AssignmentRecord[],
+  students: Student[],
+  atpModules: AtpModuleRecord[],
+  semester: number,
+): AssignmentProgressMetric[] {
+  const uniqueAssignments = dedupeAssignments(assignments);
 
   return uniqueAssignments.map((assignment) => {
     const scopedStudents = students.filter((student) =>
