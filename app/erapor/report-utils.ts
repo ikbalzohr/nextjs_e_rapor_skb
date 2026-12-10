@@ -83,6 +83,7 @@ export function curriculumForStudent(student: Student): ReportSubjectDefinition[
       reportSubject("C-BING", "Bahasa Inggris"),
       reportSubject("C-IPAE", "Ilmu Pengetahuan Alam (Biologi, Kimia, Fisika)", "Mata Pelajaran Wajib", ["C-BIO", "C-KIM", "C-FIS"]),
       reportSubject("C-IPSE", "Ilmu Pengetahuan Sosial (Ekonomi, Geografi, Sosiologi)", "Mata Pelajaran Wajib", ["C-EKO", "C-GEO", "C-SOS"]),
+      reportSubject("C-SEJMIN", "Sejarah Tingkat Lanjut", "Mata Pelajaran Pilihan"),
       reportSubject("C-PJOK", "Pendidikan Jasmani, Olahraga dan Kesehatan"),
       reportSubject("C-SENI", "Seni dan Budaya"),
       ...skills,

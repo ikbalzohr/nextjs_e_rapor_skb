@@ -8,6 +8,7 @@ import {
   finalScore,
   formatFinalScore,
 } from "../app/erapor/description.ts";
+import { curriculumForStudent } from "../app/erapor/report-utils.ts";
 
 const checks = [];
 function check(name, ok, detail = "") {
@@ -182,6 +183,19 @@ check("final_score_rounding", eq(finalScore([78, 85, 74, 70, 95]), 80.4), String
 check("format_score_integer", eq(formatFinalScore(77), "77"), formatFinalScore(77));
 check("format_score_decimal", eq(formatFinalScore(80.4), "80.4"), formatFinalScore(80.4));
 check("format_score_null", eq(formatFinalScore(null), "-"), formatFinalScore(null));
+
+
+// Rapor Fase E: Sejarah Tingkat Lanjut tampil sebagai baris mapel sendiri;
+// baris IPS gabungan tetap 3 komponen (EKO, GEO, SOS).
+const faseE = curriculumForStudent({ program: "Paket C", phase: "E" });
+const sejminRow = faseE.find((row) => row.code === "C-SEJMIN");
+check("fase_e_sejmin_row", Boolean(sejminRow), JSON.stringify(sejminRow));
+check("fase_e_sejmin_name", sejminRow?.name === "Sejarah Tingkat Lanjut", String(sejminRow?.name));
+check("fase_e_sejmin_group", sejminRow?.groupName === "Mata Pelajaran Pilihan", String(sejminRow?.groupName));
+const ipseRow = faseE.find((row) => row.code === "C-IPSE");
+check("fase_e_ipse_sources", eq(JSON.stringify(ipseRow?.sourceCodes), JSON.stringify(["C-EKO", "C-GEO", "C-SOS"])), JSON.stringify(ipseRow?.sourceCodes));
+const ipaeRow = faseE.find((row) => row.code === "C-IPAE");
+check("fase_e_ipae_sources", eq(JSON.stringify(ipaeRow?.sourceCodes), JSON.stringify(["C-BIO", "C-KIM", "C-FIS"])), JSON.stringify(ipaeRow?.sourceCodes));
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);
