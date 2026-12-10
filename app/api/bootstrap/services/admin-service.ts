@@ -413,9 +413,9 @@ export async function handleAdminAction(
   }
 
   // Buat satu Bab / Unit ATP baru pada sebuah mata pelajaran.
-  // Dipakai dari form Tambah/Edit TP ("Tambah ATP baru"): bab dibuat dulu,
-  // lalu TP disimpan ke dalamnya. Admin bebas; guru pengampu hanya pada
-  // mapel penugasan aktifnya di periode ini; wali kelas tidak.
+  // Dipakai dari alur Tambah ATP mandiri di Bank TP. Admin bebas; guru
+  // pengampu hanya pada mapel penugasan aktifnya di periode ini; wali
+  // kelas tidak.
   if (body.action === "createModule" && body.module) {
     if (session.role !== "admin" && session.role !== "teacher") {
       return Response.json({ error: "Wali kelas tidak dapat menambah ATP." }, { status: 403 });

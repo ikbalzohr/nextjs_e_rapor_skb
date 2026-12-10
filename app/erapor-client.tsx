@@ -4,7 +4,7 @@ import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { StaffRecord } from "./components/staff-master-table";
 import MasterEditorModal from "./components/master-editor-modal";
 import ModuleEditorModal, { type ModuleEditorState } from "./components/module-editor-modal";
-import TpEditorModal, { NEW_MODULE_VALUE, type TpEditorState } from "./components/tp-editor-modal";
+import TpEditorModal, { type TpEditorState } from "./components/tp-editor-modal";
 import { AppLoadError, AppLoadingState } from "./components/ui/app-state";
 import { ConfirmDialog, UnsavedChangesDialog } from "./components/ui/dialog";
 import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
@@ -600,53 +600,23 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       showToast("Tujuan pembelajaran wajib diisi.", "danger");
       return;
     }
-    let moduleId = tpEditor.moduleId.trim();
-    // Bab baru: buat dulu baris atp_modul-nya, lalu simpan TP ke dalamnya.
-    // Bab baru mewarisi mata pelajaran / fase / kelas / semester dari
-    // tampilan yang sedang dibuka.
-    if (moduleId === NEW_MODULE_VALUE) {
-      const newModuleTitle = (tpEditor.newModuleTitle ?? "").trim();
-      if (!newModuleTitle) {
-        showToast("Nama ATP baru wajib diisi.", "danger");
-        return;
-      }
-      setSaving(true);
-      const created = await persistJson({
-        action: "createModule",
-        module: {
-          subjectCode: effectiveSubjectCode,
-          title: newModuleTitle,
-          phase: effectivePhase,
-          grade: effectiveGrade,
-          semester: semesterLabel,
-        },
-        ...loadedPeriod,
-      });
-      if (!created.ok || typeof created.data?.moduleId !== "string" || !created.data.moduleId) {
-        showToast(lastPersistErrorRef.current ?? "ATP baru belum berhasil dibuat.", "danger");
-        setSaving(false);
-        return;
-      }
-      moduleId = created.data.moduleId;
-      await refreshPeriodData();
-    } else {
-      if (!moduleId) {
-        showToast("Pilih bab / unit ATP terlebih dahulu.", "danger");
-        return;
-      }
-      const targetModule = atpModules.find((item) => item.moduleId === moduleId);
-      if (!targetModule) {
-        showToast("Bab / unit ATP tidak ditemukan.", "danger");
-        return;
-      }
-      // Kode TP harus unik dalam bab yang sama (edit TP yang sama lolos).
-      const clash = targetModule.objectives.find((item) =>
-        item.code.trim().toLowerCase() === code.toLowerCase() && item.id !== tpEditor.id,
-      );
-      if (clash) {
-        showToast("Kode TP sudah digunakan pada bab ini.", "danger");
-        return;
-      }
+    const moduleId = tpEditor.moduleId.trim();
+    if (!moduleId) {
+      showToast("Pilih bab / unit ATP terlebih dahulu.", "danger");
+      return;
+    }
+    const targetModule = atpModules.find((item) => item.moduleId === moduleId);
+    if (!targetModule) {
+      showToast("Bab / unit ATP tidak ditemukan.", "danger");
+      return;
+    }
+    // Kode TP harus unik dalam bab yang sama (edit TP yang sama lolos).
+    const clash = targetModule.objectives.find((item) =>
+      item.code.trim().toLowerCase() === code.toLowerCase() && item.id !== tpEditor.id,
+    );
+    if (clash) {
+      showToast("Kode TP sudah digunakan pada bab ini.", "danger");
+      return;
     }
     setSaving(true);
     const ok = await persist({
