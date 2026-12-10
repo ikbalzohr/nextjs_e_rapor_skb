@@ -153,6 +153,9 @@ export async function handleAdminAction(
 
   if (body.action === "resetStaffPassword") {
     if (!body.userId) return Response.json({ error: "Akun PTK tidak ditemukan." }, { status: 400 });
+    if (body.userId === session.userId) {
+      return Response.json({ error: "Kata sandi akun sendiri tidak dapat direset dari sini." }, { status: 400 });
+    }
     const ptkIdValue = rowId(data.PTK ?? [], "ptk_id", body.userId);
     const existing = (data.PTK ?? []).find((row) => text(row.ptk_id) === ptkIdValue);
     if (!existing) return Response.json({ error: "Akun PTK tidak ditemukan." }, { status: 404 });
