@@ -7,6 +7,7 @@ import {
   buildMergedCompetencyDescription,
   finalScore,
   formatFinalScore,
+  formatPrintFinalScore,
 } from "../app/erapor/description.ts";
 import { curriculumForStudent } from "../app/erapor/report-utils.ts";
 
@@ -196,6 +197,26 @@ const ipseRow = faseE.find((row) => row.code === "C-IPSE");
 check("fase_e_ipse_sources", eq(JSON.stringify(ipseRow?.sourceCodes), JSON.stringify(["C-EKO", "C-GEO", "C-SOS"])), JSON.stringify(ipseRow?.sourceCodes));
 const ipaeRow = faseE.find((row) => row.code === "C-IPAE");
 check("fase_e_ipae_sources", eq(JSON.stringify(ipaeRow?.sourceCodes), JSON.stringify(["C-BIO", "C-KIM", "C-FIS"])), JSON.stringify(ipaeRow?.sourceCodes));
+
+// Rapor Fase F: siswa yang belum ditetapkan mapel pilihannya tetap
+// menampilkan mapel pilihan yang diselenggarakan sekolah (fallback);
+// begitu pilihan ditetapkan, hanya pilihan itu yang tampil.
+const offeredFaseF = ["C-KIM", "C-FIS", "C-SEJMIN"];
+const faseFNoChoice = curriculumForStudent({ program: "Paket C", phase: "F", electiveSubjectCodes: [] }, offeredFaseF);
+check("fase_f_fallback_kim", faseFNoChoice.some((row) => row.code === "C-KIM"), JSON.stringify(faseFNoChoice.map((row) => row.code)));
+check("fase_f_fallback_fis", faseFNoChoice.some((row) => row.code === "C-FIS"), JSON.stringify(faseFNoChoice.map((row) => row.code)));
+check("fase_f_fallback_sejmin", faseFNoChoice.some((row) => row.code === "C-SEJMIN"), JSON.stringify(faseFNoChoice.map((row) => row.code)));
+const faseFChosen = curriculumForStudent({ program: "Paket C", phase: "F", electiveSubjectCodes: ["C-BIO", "C-EKO", "C-GEO", "C-SOS"] }, offeredFaseF);
+check("fase_f_chosen_wins", eq(JSON.stringify(faseFChosen.filter((row) => row.groupName === "Mata Pelajaran Pilihan").map((row) => row.code)), JSON.stringify(["C-BIO", "C-EKO", "C-GEO", "C-SOS"])), JSON.stringify(faseFChosen.map((row) => row.code)));
+const faseFNoOffered = curriculumForStudent({ program: "Paket C", phase: "F", electiveSubjectCodes: [] });
+check("fase_f_no_offered_no_electives", !faseFNoOffered.some((row) => row.groupName === "Mata Pelajaran Pilihan"), JSON.stringify(faseFNoOffered.map((row) => row.code)));
+
+// Nilai akhir untuk CETAK (PDF): bilangan bulat (Math.round); layar dan
+// logika deskripsi tidak berubah (lihat formatFinalScore di atas).
+check("print_score_round_down", eq(formatPrintFinalScore(85.4), "85"), formatPrintFinalScore(85.4));
+check("print_score_round_up", eq(formatPrintFinalScore(90.7), "91"), formatPrintFinalScore(90.7));
+check("print_score_integer", eq(formatPrintFinalScore(85), "85"), formatPrintFinalScore(85));
+check("print_score_null", eq(formatPrintFinalScore(null), "-"), formatPrintFinalScore(null));
 
 // Deskripsi mengikuti perubahan ATP/TP (dihitung on-the-fly dari data TP
 // live di buildReportScoresFor): menambah, mengedit teks, atau menghapus

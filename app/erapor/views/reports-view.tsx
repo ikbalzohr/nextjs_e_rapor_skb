@@ -20,6 +20,7 @@ import {
   formatReportDate,
   type ReportSubjectDefinition,
 } from "../report-utils";
+import { formatPrintFinalScore } from "../description";
 import type { Program, SchoolSettingsRecord, Student } from "../types";
 
 export type ReportScoreRow = {
@@ -247,7 +248,7 @@ export default function ReportsView({
               <h3 className="report-section-title">A. NILAI DAN CAPAIAN KOMPETENSI {reportScorePages.length > 1 ? `(BAGIAN ${pageIndex + 1})` : ""}</h3>
               <table className="report-table"><thead><tr><th>No.</th><th>Mata Pelajaran / Muatan</th><th>Nilai Akhir</th><th>Capaian Kompetensi</th></tr></thead><tbody>{!rows.length && <tr><td colSpan={4} className="report-empty-cell">Mata pelajaran pada rombel ini belum dipetakan.</td></tr>}{rows.map((row, index) => <Fragment key={row.code}>
                 {(index === 0 || row.groupName !== rows[index - 1]?.groupName) && <tr className="report-group" key={`${row.code}-group`}><td colSpan={4}>{row.groupName === "Pemberdayaan dan Keterampilan" ? "Muatan Pemberdayaan dan Keterampilan (Kokurikuler)" : row.groupName}</td></tr>}
-                <tr key={row.code}><td>{startNumber + index + 1}</td><td>{row.subject}</td><td className="report-score">{row.score ?? "-"}</td><td>{row.description}</td></tr>
+                <tr key={row.code}><td>{startNumber + index + 1}</td><td>{row.subject}</td><td className="report-score"><span className="report-score-screen">{row.score ?? "-"}</span><span className="report-score-print">{formatPrintFinalScore(row.score)}</span></td><td>{row.description}</td></tr>
               </Fragment>)}</tbody></table>
               <p className="report-guidance">Deskripsi disusun dari seluruh TP yang dinilai pada kelas dan semester aktif serta nilai ASAS: TP bernilai 85 ke atas, 71–84, dan 1–70 dikelompokkan dalam paragraf capaian, dan paragraf ASAS mengikuti nilai ASAS. Pembuka deskripsi mengikuti nilai akhir mata pelajaran.</p>
               <footer className="report-page-footer"><span>E-Rapor SKB Buol - Kurikulum Merdeka</span><span>{selectedStudent.name} - Halaman {pageIndex + 1} nilai</span></footer>

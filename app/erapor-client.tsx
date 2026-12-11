@@ -1242,7 +1242,10 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   // bulat; deskripsi disusun per banda TP (85 / 71-84 / 1-70) ditambah
   // paragraf ASAS, dengan pembuka mengikuti nilai akhir.
   const buildReportScoresFor = (student: Student) => {
-    const sourceSubjects = curriculumForStudent(student);
+    const sourceSubjects = curriculumForStudent(
+      student,
+      subjects.filter((subject) => subject.isActive).map((subject) => subject.code),
+    );
     const semesterLabel = loadedPeriod.semester === 1 ? "Ganjil" : "Genap";
     // TP untuk satu kode mapel pada fase / kelas / semester siswa.
     const objectivesForCode = (code: string) =>

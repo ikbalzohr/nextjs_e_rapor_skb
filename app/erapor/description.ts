@@ -37,6 +37,16 @@ export function formatFinalScore(score: number | null): string {
   return Number.isInteger(score) ? String(score) : score.toFixed(1);
 }
 
+/**
+ * Nilai akhir untuk CETAK (PDF): bilangan bulat (Math.round). Hanya
+ * presentasi di PDF; nilai logika (finalScore, banda deskripsi,
+ * rata-rata kelas) tetap memakai nilai apa adanya.
+ */
+export function formatPrintFinalScore(score: number | null): string {
+  if (score === null || score === undefined) return "-";
+  return String(Math.round(score));
+}
+
 type FinalBand = "sangat baik" | "baik" | "cukup" | "pendampingan";
 
 function finalBand(score: number): FinalBand {

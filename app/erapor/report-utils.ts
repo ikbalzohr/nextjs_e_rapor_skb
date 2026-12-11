@@ -35,7 +35,7 @@ export const PACKAGE_C_CHOICE_CATALOG: ReportSubjectDefinition[] = [
   reportSubject("C-SOS", "Sosiologi", "Mata Pelajaran Pilihan"),
 ];
 
-export function curriculumForStudent(student: Student): ReportSubjectDefinition[] {
+export function curriculumForStudent(student: Student, offeredElectiveCodes: string[] = []): ReportSubjectDefinition[] {
   const prefix = student.program === "Paket A" ? "A" : student.program === "Paket B" ? "B" : "C";
   const skills = [
     reportSubject(`${prefix}-PBR`, "Pemberdayaan", "Pemberdayaan dan Keterampilan"),
@@ -92,6 +92,14 @@ export function curriculumForStudent(student: Student): ReportSubjectDefinition[
   }
 
   const selectedChoices = PACKAGE_C_CHOICE_CATALOG.filter((item) => (student.electiveSubjectCodes ?? []).includes(item.code));
+  // Bila siswa Fase F belum ditetapkan mapel pilihannya, rapor tetap
+  // menampilkan mapel pilihan yang diselenggarakan sekolah pada periode
+  // aktif (baris tanpa nilai), supaya mapel tidak hilang diam-diam dari
+  // PDF. Begitu pilihan ditetapkan, daftar pilihan itu yang dipakai.
+  const electiveRows = selectedChoices.length
+    ? selectedChoices
+    : PACKAGE_C_CHOICE_CATALOG.filter((item) =>
+        offeredElectiveCodes.includes(item.code));
   return [
     reportSubject("C-PABP", "Pendidikan Agama dan Budi Pekerti"),
     reportSubject("C-PPKN", "Pendidikan Pancasila"),
@@ -101,7 +109,7 @@ export function curriculumForStudent(student: Student): ReportSubjectDefinition[
     reportSubject("C-SEJIND", "Sejarah"),
     reportSubject("C-PJOK", "Pendidikan Jasmani, Olahraga dan Kesehatan"),
     reportSubject("C-SENI", "Seni dan Budaya"),
-    ...selectedChoices,
+    ...electiveRows,
     ...skills,
     reportSubject("C-MULOK", "Muatan Lokal", "Muatan Lokal"),
   ];
