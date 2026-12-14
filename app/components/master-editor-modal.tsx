@@ -63,6 +63,17 @@ export default function MasterEditorModal({
         .map((item) => item.className),
     ),
   );
+  // Fase mata pelajaran mengikuti program: Paket A fase A-C, Paket B fase D,
+  // Paket C fase E, F, atau E-F. Nilai tersimpan di luar opsi (data lama)
+  // tetap ditampilkan sebagai pilihan agar tidak hilang diam-diam saat edit.
+  const subjectPhaseOptionsFor = (program: string) =>
+    program === "Paket A" ? ["A-C"] : program === "Paket B" ? ["D"] : ["E", "F", "E-F"];
+  const subjectPhaseOptions = subjectPhaseOptionsFor(value("program"));
+  const subjectPhaseValue = value("phase");
+  const subjectPhaseChoices =
+    !subjectPhaseValue || subjectPhaseOptions.includes(subjectPhaseValue)
+      ? subjectPhaseOptions
+      : [...subjectPhaseOptions, subjectPhaseValue];
 
   return (
     <DialogFrame
@@ -121,10 +132,18 @@ export default function MasterEditorModal({
             <>
               <Field label="Kode mapel"><TextInput value={value("code")} onChange={(event) => onFieldChange("code", event.target.value.toUpperCase())} placeholder="Contoh: B-IPA" /></Field>
               <Field label="Nama mata pelajaran / muatan"><TextInput value={value("name")} onChange={(event) => onFieldChange("name", event.target.value)} /></Field>
-              <Field label="Program"><SelectInput value={value("program")} onChange={(event) => onFieldChange("program", event.target.value)}><option>Paket A</option><option>Paket B</option><option>Paket C</option></SelectInput></Field>
-              <Field label="Fase"><TextInput value={value("phase")} onChange={(event) => onFieldChange("phase", event.target.value)} placeholder="Contoh: D atau E-F" /></Field>
+              <Field label="Program"><SelectInput value={value("program")} onChange={(event) => {
+                const program = event.target.value;
+                onFieldChange("program", program);
+                const options = subjectPhaseOptionsFor(program);
+                if (!options.includes(value("phase"))) {
+                  onFieldChange("phase", program === "Paket C" ? "E-F" : options[0]);
+                }
+              }}><option>Paket A</option><option>Paket B</option><option>Paket C</option></SelectInput></Field>
+              <Field label="Fase"><SelectInput value={subjectPhaseValue} onChange={(event) => onFieldChange("phase", event.target.value)}>{subjectPhaseChoices.map((item) => <option key={item}>{item}</option>)}</SelectInput></Field>
               <Field label="Kelompok"><SelectInput value={value("groupName")} onChange={(event) => onFieldChange("groupName", event.target.value)}><option>Umum</option><option>Peminatan</option><option>Muatan Khusus</option><option>Pemberdayaan dan Keterampilan</option></SelectInput></Field>
               <Field label="Status periode"><SelectInput value={data.isActive === false ? "false" : "true"} onChange={(event) => onFieldChange("isActive", event.target.value === "true")}><option value="true">Aktif</option><option value="false">Tidak aktif</option></SelectInput></Field>
+              <div className="text-[11.5px] leading-5 text-app-muted md:col-span-2">Kelas tidak dipilih di sini: mata pelajaran melekat ke program dan fase. Kelas ditentukan lewat penugasan guru dan ATP.</div>
             </>
           ) : null}
 

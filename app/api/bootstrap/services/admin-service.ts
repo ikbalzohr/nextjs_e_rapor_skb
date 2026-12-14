@@ -254,6 +254,15 @@ export async function handleAdminAction(
   }
 
   if (body.action === "upsertSubject" && body.subject) {
+    // Fase harus sah untuk programnya (Paket A: A-C; Paket B: D;
+    // Paket C: E, F, E-F) agar kombinasi keliru seperti Paket C + "A-C"
+    // tidak tersimpan. Semua fase mapel yang sudah ada termasuk himpunan ini.
+    const subjectProgram = text(body.subject.program).trim();
+    const subjectPhase = text(body.subject.phase).trim().toUpperCase();
+    const validPhases = subjectProgram === "Paket A" ? ["A-C"] : subjectProgram === "Paket B" ? ["D"] : subjectProgram === "Paket C" ? ["E", "F", "E-F"] : [];
+    if (!validPhases.includes(subjectPhase)) {
+      return Response.json({ error: `Fase "${subjectPhase || "-"}" tidak sah untuk ${subjectProgram || "program ini"}. Pilihan fase yang benar: ${validPhases.join(", ") || "-"}.` }, { status: 400 });
+    }
     const existingId = body.subject.id ? rowId(data.MAPEL ?? [], "mapel_id", body.subject.id) : "";
     const numeric = existingId ? Number(existingId.replace(/\D/g, "")) : nextNumericId(data.MAPEL ?? [], "mapel_id");
     const mapelId = existingId || entityId("MAP", numeric);
@@ -267,8 +276,8 @@ export async function handleAdminAction(
           mapel_id: mapelId,
           kode_mapel: body.subject.code,
           nama_mapel: body.subject.name,
-          program: body.subject.program,
-          fase: body.subject.phase,
+          program: subjectProgram,
+          fase: subjectPhase,
           kelompok_mapel: body.subject.groupName,
           aktif_global: true,
           diubah_pada: new Date().toISOString(),
