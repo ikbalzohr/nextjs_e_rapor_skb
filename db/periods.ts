@@ -1,11 +1,14 @@
 import type { AuthSession } from "./auth";
-import { driveList, periodId, text } from "./database";
+import { booleanValue, driveList, periodId, text } from "./database";
 
 export type SupportedPeriod = {
   periodId: string;
   academicYear: string;
   semester: 1 | 2;
   label: string;
+  // Kolom periode.aktif: penentu periode bawaan saat login (hanya satu
+  // yang aktif). Admin mengubahnya lewat tab Periode di Data Master.
+  isActive: boolean;
 };
 
 export function isPeriodFormatValid(academicYear: string, semester: number) {
@@ -20,6 +23,7 @@ export async function listSupportedPeriods(): Promise<SupportedPeriod[]> {
       academicYear: text(row.tahun_ajaran),
       semester: Number(row.semester) as 1 | 2,
       label: text(row.label) || `${text(row.tahun_ajaran)} · Semester ${Number(row.semester)}`,
+      isActive: booleanValue(row.aktif),
     }))
     .filter((row) => row.periodId && isPeriodFormatValid(row.academicYear, row.semester))
     .sort((a, b) => a.academicYear.localeCompare(b.academicYear) || a.semester - b.semester);

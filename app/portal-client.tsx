@@ -1,7 +1,7 @@
 "use client";
 
 import { BookOpenCheck, GraduationCap, ShieldCheck, UserRoundCheck } from "lucide-react";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import EraporClient from "./erapor-client";
 import LockedHomeroomModal from "./portal/locked-homeroom-modal";
 import LoginStep from "./portal/login-step";
@@ -29,7 +29,12 @@ const roleOptions = [
 
 function preferredPeriod(periods: PeriodOption[]): Period | null {
   if (!periods.length) return null;
-  return periods.find((item) => item.academicYear === "2026/2027" && item.semester === 1) ?? periods[0];
+  // Periode bawaan login adalah periode aktif (kolom periode.aktif, diatur
+  // admin di Data Master tab Periode). Cadangan lama 2026/2027 Semester 1
+  // hanya dipakai bila belum ada periode yang ditandai aktif.
+  return periods.find((item) => item.isActive)
+    ?? periods.find((item) => item.academicYear === "2026/2027" && item.semester === 1)
+    ?? periods[0];
 }
 
 export default function PortalClient() {
@@ -37,6 +42,9 @@ export default function PortalClient() {
   // periode; teacher / wali kelas tetap memilih periode dulu.
   const [step, setStep] = useState<"role" | "period" | "login">("role");
   const [period, setPeriod] = useState<Period>({ academicYear: "2026/2027", semester: 1 });
+  // Pilihan periode awal mengikuti periode aktif begitu daftar periode
+  // termuat, kecuali pengguna sudah menggantinya sendiri.
+  const periodTouchedRef = useRef(false);
   const [availablePeriods, setAvailablePeriods] = useState<PeriodOption[]>([]);
   const [periodsLoaded, setPeriodsLoaded] = useState(false);
   const [role, setRole] = useState<AppRole>("admin");
@@ -76,8 +84,12 @@ export default function PortalClient() {
         if (!active) return;
         setAvailablePeriods(periods);
         setPeriod((current) => {
-          if (!periods.length || periods.some((item) => item.academicYear === current.academicYear && item.semester === current.semester)) return current;
-          const preferred = periods.find((item) => item.academicYear === "2026/2027" && item.semester === 1) ?? periods[0];
+          if (!periods.length) return current;
+          const preferred = preferredPeriod(periods) ?? periods[0];
+          if (!periodTouchedRef.current) {
+            return { academicYear: preferred.academicYear, semester: preferred.semester };
+          }
+          if (periods.some((item) => item.academicYear === current.academicYear && item.semester === current.semester)) return current;
           return { academicYear: preferred.academicYear, semester: preferred.semester };
         });
       })
@@ -255,6 +267,7 @@ export default function PortalClient() {
   };
 
   const changeAcademicYear = (academicYear: string) => {
+    periodTouchedRef.current = true;
     const semester = availablePeriods.find((item) => item.academicYear === academicYear)?.semester ?? 1;
     setPeriod({ academicYear, semester });
   };
@@ -353,7 +366,7 @@ export default function PortalClient() {
             academicYears={academicYears}
             semestersForYear={semestersForYear}
             onAcademicYearChange={changeAcademicYear}
-            onSemesterChange={(semester) => setPeriod((current) => ({ ...current, semester }))}
+            onSemesterChange={(semester) => { periodTouchedRef.current = true; setPeriod((current) => ({ ...current, semester })); }}
             onContinue={() => { setError(""); setStep("login"); }}
             onBack={() => { setError(""); setStep("role"); }}
           />

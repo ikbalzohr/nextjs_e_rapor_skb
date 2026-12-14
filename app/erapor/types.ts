@@ -68,7 +68,15 @@ export type CurrentUser = {
   roleLabel: string;
 };
 
-export type MasterTab = "Peserta Didik" | "Pamong/Tutor" | "Rombel" | "Mata Pelajaran" | "Penugasan";
+export type MasterTab = "Peserta Didik" | "Pamong/Tutor" | "Rombel" | "Mata Pelajaran" | "Penugasan" | "Periode";
+
+export type PeriodRecord = {
+  periodId: string;
+  academicYear: string;
+  semester: number;
+  label: string;
+  isActive: boolean;
+};
 export type MasterEditorKind = "student" | "staff" | "classGroup" | "subject" | "assignment";
 export type MasterEditor = {
   kind: MasterEditorKind;

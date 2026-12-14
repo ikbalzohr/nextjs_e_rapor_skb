@@ -63,7 +63,9 @@ export type BootstrapAction =
   | "createModule"
   | "updateModule"
   | "deleteModule"
-  | "reportLock";
+  | "reportLock"
+  | "createPeriod"
+  | "setActivePeriod";
 
 export type BootstrapBody = {
   action?: BootstrapAction;
@@ -100,6 +102,17 @@ export type BootstrapBody = {
   // moduleTitle; deleteModule memakai moduleId.
   moduleId?: string;
   moduleTitle?: string;
+  // Tambah tahun ajaran / periode (admin): tahun mulai + semester periode
+  // baru, periode sumber salinan, dan pilihan salin struktur / peserta.
+  // setActivePeriod memakai targetPeriodId.
+  newPeriod?: {
+    startYear: number;
+    semester: number;
+    sourcePeriodId?: string;
+    copyStructure?: boolean;
+    copyStudents?: boolean;
+  };
+  targetPeriodId?: string;
   settings?: {
     schoolName?: string;
     npsn?: string;

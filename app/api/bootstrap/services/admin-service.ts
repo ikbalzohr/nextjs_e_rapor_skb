@@ -14,11 +14,14 @@ import {
   numericId,
   text,
   type DriveOperation,
+  type DriveTable,
+  type SheetRow,
 } from "../../../../db/database";
 import {
   HOMEROOM_ACCESS_LOCKED_VALUE,
   HOMEROOM_ACCESS_OPEN_VALUE,
 } from "../../../../db/homeroom-access";
+import { validateNewPeriod } from "../../../erapor/period-utils";
 import { teacherCanManageModule } from "../bootstrap-mapper";
 import { rowId, runOperations } from "../bootstrap-shared";
 import type { BootstrapBody, BootstrapServiceContext } from "../bootstrap-types";
@@ -42,6 +45,8 @@ export const ADMIN_ONLY_ACTIONS = new Set([
   "upsertAssignment",
   "deleteAssignment",
   "reportLock",
+  "createPeriod",
+  "setActivePeriod",
 ]);
 // upsertObjective TIDAK di sini: admin dan guru pengampu boleh menggunakannya.
 // Guru dibatasi pada mapel penugasannya (diperiksa di handler di bawah);
@@ -643,6 +648,295 @@ export async function handleAdminAction(
       jp,
     }, ["tp_id"], operationContext);
     return Response.json({ ok: true, tpId, moduleId: text(moduleRow.modul_id) });
+  }
+
+  // Tambah tahun ajaran / periode baru (khusus admin, dijaga
+  // ADMIN_ONLY_ACTIONS). Periode baru tidak merebut status aktif
+  // (aktif=false); periode aktif hanya berubah lewat setActivePeriod.
+  // Salin struktur mengambil baris AKTIF dari periode sumber: mata
+  // pelajaran, rombel, peran PTK, penugasan, wali kelas, dan pengaturan
+  // satuan. Salin peserta mengambil peserta terdaftar apa adanya (kelas,
+  // fase, rombel, status, mapel pilihan sama) tanpa nilai, kehadiran,
+  // catatan, ekstrakurikuler, dan deskripsi kokurikuler.
+  // Baris PERIODE ditulis TERAKHIR: bila penulisan salinan gagal di tengah
+  // jalan, periode setengah jadi tidak pernah tampil di pemilih periode,
+  // dan baris salinan yang sempat tertulis dibersihkan kembali.
+  if (body.action === "createPeriod" && body.newPeriod) {
+    const existingPeriods = (data.PERIODE ?? []).map((row) => ({
+      academicYear: text(row.tahun_ajaran),
+      semester: numberValue(row.semester),
+    }));
+    const validation = validateNewPeriod({
+      startYear: Number(body.newPeriod.startYear),
+      semester: Number(body.newPeriod.semester),
+      existing: existingPeriods,
+    });
+    if (!validation.ok) {
+      return Response.json({ error: validation.error }, { status: 400 });
+    }
+    const sourcePeriodId = text(body.newPeriod.sourcePeriodId).trim() || currentPeriodId;
+    const sourceExists = (data.PERIODE ?? []).some((row) => text(row.periode_id) === sourcePeriodId);
+    if (!sourceExists) {
+      return Response.json({ error: "Periode sumber salinan tidak ditemukan." }, { status: 400 });
+    }
+    const copyStructure = body.newPeriod.copyStructure !== false;
+    const copyStudents = body.newPeriod.copyStudents === true;
+    const newPeriodId = validation.periodId;
+    const now = new Date().toISOString();
+    const operations: DriveOperation[] = [];
+    const copied = { subjects: 0, classGroups: 0, staff: 0, assignments: 0, homerooms: 0, students: 0 };
+
+    const activeOnly = (rows: SheetRow[]) => rows.filter((row) => booleanValue(row.aktif));
+
+    if (copyStructure) {
+      const [subjectRows, groupRows, staffRows, assignmentRows, homeroomRows, settingsRows, allAssignments, allHomerooms] =
+        await Promise.all([
+          driveList("MAPEL_PERIODE", { periode_id: sourcePeriodId }),
+          driveList("ROMBEL_PERIODE", { periode_id: sourcePeriodId }),
+          driveList("PTK_PERIODE", { periode_id: sourcePeriodId }),
+          driveList("PENUGASAN", { periode_id: sourcePeriodId }),
+          driveList("WALI_KELAS", { periode_id: sourcePeriodId }),
+          driveList("PENGATURAN", { periode_id: sourcePeriodId }),
+          driveList("PENUGASAN"),
+          driveList("WALI_KELAS"),
+        ]);
+
+      for (const row of activeOnly(subjectRows)) {
+        operations.push({
+          action: "upsert",
+          table: "MAPEL_PERIODE",
+          keys: ["periode_id", "mapel_id"],
+          record: {
+            mapel_periode_id: `${newPeriodId}-${text(row.mapel_id)}`,
+            periode_id: newPeriodId,
+            mapel_id: text(row.mapel_id),
+            aktif: true,
+            diubah_pada: now,
+          },
+        });
+        copied.subjects += 1;
+      }
+      for (const row of activeOnly(groupRows)) {
+        operations.push({
+          action: "upsert",
+          table: "ROMBEL_PERIODE",
+          keys: ["periode_id", "rombel_id"],
+          record: {
+            rombel_periode_id: `${newPeriodId}-${text(row.rombel_id)}`,
+            periode_id: newPeriodId,
+            rombel_id: text(row.rombel_id),
+            aktif: true,
+            diubah_pada: now,
+          },
+        });
+        copied.classGroups += 1;
+      }
+      for (const row of activeOnly(staffRows)) {
+        operations.push({
+          action: "upsert",
+          table: "PTK_PERIODE",
+          keys: ["periode_id", "ptk_id"],
+          record: {
+            ptk_periode_id: `${newPeriodId}-${text(row.ptk_id)}`,
+            periode_id: newPeriodId,
+            ptk_id: text(row.ptk_id),
+            peran: text(row.peran),
+            aktif: true,
+            paket_akses: text(row.paket_akses),
+            diubah_pada: now,
+          },
+        });
+        copied.staff += 1;
+      }
+      // ID penugasan dan wali kelas adalah kunci utama global: nomor baru
+      // dihitung dari seluruh baris semua periode, bukan hanya periode ini.
+      let assignmentNumeric = nextNumericId(allAssignments, "penugasan_id") - 1;
+      for (const row of activeOnly(assignmentRows)) {
+        assignmentNumeric += 1;
+        operations.push({
+          action: "upsert",
+          table: "PENUGASAN",
+          keys: ["penugasan_id"],
+          record: {
+            penugasan_id: entityId("TGS", assignmentNumeric),
+            periode_id: newPeriodId,
+            ptk_id: text(row.ptk_id),
+            mapel_id: text(row.mapel_id),
+            program: text(row.program),
+            kelas_kelompok: text(row.kelas_kelompok),
+            aktif: true,
+            diubah_pada: now,
+          },
+        });
+        copied.assignments += 1;
+      }
+      let homeroomNumeric = nextNumericId(allHomerooms, "wali_kelas_id") - 1;
+      for (const row of activeOnly(homeroomRows)) {
+        homeroomNumeric += 1;
+        operations.push({
+          action: "upsert",
+          table: "WALI_KELAS",
+          keys: ["periode_id", "rombel_id"],
+          record: {
+            wali_kelas_id: entityId("WK", homeroomNumeric),
+            periode_id: newPeriodId,
+            rombel_id: text(row.rombel_id),
+            ptk_id: text(row.ptk_id),
+            aktif: true,
+            diubah_pada: now,
+          },
+        });
+        copied.homerooms += 1;
+      }
+      const settingsRow = settingsRows[0];
+      if (settingsRow) {
+        operations.push({
+          action: "upsert",
+          table: "PENGATURAN",
+          keys: ["periode_id"],
+          record: {
+            pengaturan_id: `SET-${newPeriodId}`,
+            periode_id: newPeriodId,
+            nama_satuan: text(settingsRow.nama_satuan),
+            npsn: text(settingsRow.npsn),
+            alamat: text(settingsRow.alamat),
+            kepala_satuan: text(settingsRow.kepala_satuan),
+            nip_kepala: text(settingsRow.nip_kepala),
+            tempat_rapor: text(settingsRow.tempat_rapor),
+            tanggal_rapor: text(settingsRow.tanggal_rapor),
+            fitur_aktif: booleanValue(settingsRow.fitur_aktif),
+            diubah_pada: now,
+          },
+        });
+      }
+    }
+
+    if (copyStudents) {
+      const studentRows = await driveList("PESERTA_PERIODE", { periode_id: sourcePeriodId });
+      for (const row of studentRows) {
+        const participantId = text(row.peserta_id);
+        if (!participantId) continue;
+        operations.push(
+          {
+            action: "upsert",
+            table: "PESERTA_PERIODE",
+            keys: ["periode_id", "peserta_id"],
+            record: {
+              peserta_periode_id: `PP-${newPeriodId}-${participantId}`,
+              periode_id: newPeriodId,
+              peserta_id: participantId,
+              rombel_id: text(row.rombel_id) || null,
+              program: text(row.program),
+              kelas_kelompok: text(row.kelas_kelompok),
+              fase: text(row.fase),
+              status: text(row.status),
+              sakit: 0,
+              izin: 0,
+              alpa: 0,
+              catatan_wali: "",
+              mapel_pilihan: text(row.mapel_pilihan),
+              diubah_pada: now,
+            },
+          },
+          {
+            action: "upsert",
+            table: "KEHADIRAN_CATATAN",
+            keys: ["periode_id", "peserta_id"],
+            record: {
+              kehadiran_id: `HDR-${newPeriodId}-${participantId}`,
+              periode_id: newPeriodId,
+              peserta_id: participantId,
+              sakit: 0,
+              izin: 0,
+              alpa: 0,
+              catatan_wali: "",
+              diubah_pada: now,
+            },
+          },
+        );
+        copied.students += 1;
+      }
+    }
+
+    operations.push({
+      action: "upsert",
+      table: "PERIODE",
+      keys: ["periode_id"],
+      record: {
+        periode_id: newPeriodId,
+        tahun_ajaran: validation.academicYear,
+        semester: validation.semester,
+        label: validation.label,
+        aktif: false,
+        diubah_pada: now,
+      },
+    });
+
+    try {
+      await runOperations(operations, operationContext);
+    } catch (error) {
+      // Bersihkan baris salinan yang sempat tertulis supaya tidak ada sisa
+      // periode setengah jadi; kegagalan pembersihan dilaporkan apa adanya.
+      const cleanupTables: DriveTable[] = [
+        "MAPEL_PERIODE", "ROMBEL_PERIODE", "PTK_PERIODE", "PENUGASAN",
+        "WALI_KELAS", "PENGATURAN", "PESERTA_PERIODE", "KEHADIRAN_CATATAN", "PERIODE",
+      ];
+      const cleanupErrors: string[] = [];
+      for (const table of cleanupTables) {
+        try {
+          await driveDelete(table, { periode_id: newPeriodId }, operationContext);
+        } catch (cleanupError) {
+          cleanupErrors.push(`${table}: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
+        }
+      }
+      const detail = error instanceof Error ? error.message : String(error);
+      const cleanupNote = cleanupErrors.length
+        ? ` Pembersihan sisa salinan tidak tuntas (${cleanupErrors.join(" | ")}); periksa data periode ${newPeriodId} di database.`
+        : " Baris salinan yang sempat tertulis sudah dibersihkan.";
+      return Response.json(
+        { error: `Periode ${validation.label} belum berhasil dibuat: ${detail}.${cleanupNote}` },
+        { status: 500 },
+      );
+    }
+
+    return Response.json({
+      ok: true,
+      period: {
+        periodId: newPeriodId,
+        academicYear: validation.academicYear,
+        semester: validation.semester,
+        label: validation.label,
+        isActive: false,
+      },
+      copied,
+    });
+  }
+
+  // Jadikan satu periode sebagai periode aktif (bawaan login). Hanya satu
+  // periode yang aktif: periode lain dimatikan dalam operasi yang sama.
+  // Periode aktif saat ini tidak berubah kecuali admin mengklik aksi ini.
+  if (body.action === "setActivePeriod") {
+    const targetPeriodId = text(body.targetPeriodId).trim();
+    const periodRows = data.PERIODE ?? [];
+    const target = periodRows.find((row) => text(row.periode_id) === targetPeriodId);
+    if (!target) {
+      return Response.json({ error: "Periode tidak ditemukan." }, { status: 400 });
+    }
+    const now = new Date().toISOString();
+    const operations: DriveOperation[] = periodRows
+      .filter((row) => booleanValue(row.aktif) !== (text(row.periode_id) === targetPeriodId))
+      .map((row) => ({
+        action: "upsert" as const,
+        table: "PERIODE" as const,
+        keys: ["periode_id"],
+        record: {
+          ...row,
+          aktif: text(row.periode_id) === targetPeriodId,
+          diubah_pada: now,
+        },
+      }));
+    await runOperations(operations, operationContext);
+    return Response.json({ ok: true, activePeriodId: targetPeriodId });
   }
 
   return null;

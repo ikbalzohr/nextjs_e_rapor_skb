@@ -24,6 +24,7 @@ import type {
   ClassGroupRecord,
   MasterEditorKind,
   MasterTab,
+  PeriodRecord,
   Student,
   SubjectRecord,
 } from "../types";
@@ -45,6 +46,7 @@ type Props = {
   subjects: SubjectRecord[];
   assignments: AssignmentRecord[];
   assignmentScopeCounts: Record<string, number>;
+  periods: PeriodRecord[];
   currentUserId: number;
   onTabChange: (tab: MasterTab) => void;
   onSearchChange: (value: string) => void;
@@ -58,9 +60,10 @@ type Props = {
   onHomeroomAccessChange: (item: StaffRecord, open: boolean) => void | Promise<void>;
   onHomeroomChange: (classGroupId: number, userId: number) => void | Promise<void>;
   onTeachingAssignmentChange: (assignmentId: number, userId: number) => void | Promise<void>;
+  onSetActivePeriod: (period: PeriodRecord) => void | Promise<void>;
 };
 
-const tabs: MasterTab[] = ["Peserta Didik", "Pamong/Tutor", "Rombel", "Mata Pelajaran", "Penugasan"];
+const tabs: MasterTab[] = ["Peserta Didik", "Pamong/Tutor", "Rombel", "Mata Pelajaran", "Penugasan", "Periode"];
 
 function PersonCell({ name, detail }: { name: string; detail: string }) {
   return (
@@ -91,6 +94,7 @@ export default function MasterView({
   subjects,
   assignments,
   assignmentScopeCounts,
+  periods,
   currentUserId,
   onTabChange,
   onSearchChange,
@@ -104,6 +108,7 @@ export default function MasterView({
   onHomeroomAccessChange,
   onHomeroomChange,
   onTeachingAssignmentChange,
+  onSetActivePeriod,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -123,6 +128,10 @@ export default function MasterView({
     anchor.remove();
     URL.revokeObjectURL(url);
   };
+  const filteredPeriods = periods.filter((period) =>
+    `${period.label} ${period.academicYear} semester ${period.semester}`.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+
   const count = masterTab === "Peserta Didik"
     ? filteredStudents.length
     : masterTab === "Pamong/Tutor"
@@ -131,7 +140,9 @@ export default function MasterView({
         ? filteredGroups.length
         : masterTab === "Mata Pelajaran"
           ? filteredSubjects.length
-          : filteredAssignments.length;
+          : masterTab === "Periode"
+            ? filteredPeriods.length
+            : filteredAssignments.length;
 
   const addLabel = masterTab === "Peserta Didik"
     ? "peserta"
@@ -141,7 +152,9 @@ export default function MasterView({
         ? "rombel"
         : masterTab === "Mata Pelajaran"
           ? "mapel"
-          : "penugasan";
+          : masterTab === "Periode"
+            ? "periode"
+            : "penugasan";
 
   const emptyAction = search ? (
     <Button onClick={() => onSearchChange("")}>Tampilkan semua data</Button>
@@ -330,6 +343,32 @@ export default function MasterView({
             </TableShell>
           ) : <EmptyState title="Data penugasan tidak ditemukan" description="Belum ada penugasan atau tidak ada data yang sesuai pencarian." action={emptyAction} className="m-5" />
         ) : null}
+
+        {masterTab === "Periode" ? (
+          filteredPeriods.length ? (
+            <TableShell>
+              <DataTable stickyLastColumn>
+                <thead><tr><th>Tahun Ajaran</th><th>Semester</th><th>Status</th><th>Aksi</th></tr></thead>
+                <tbody>
+                  {filteredPeriods.map((period) => (
+                    <tr key={period.periodId}>
+                      <td><strong>{period.academicYear}</strong></td>
+                      <td>Semester {period.semester} ({period.semester === 1 ? "Ganjil" : "Genap"})</td>
+                      <td><StatusBadge status={period.isActive ? "Aktif" : "Tidak aktif"} /></td>
+                      <td>
+                        {period.isActive ? (
+                          <span className="text-[12px] text-app-muted">Periode bawaan login</span>
+                        ) : (
+                          <Button size="sm" variant="ghost" onClick={() => void onSetActivePeriod(period)}>Jadikan aktif</Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </TableShell>
+          ) : <EmptyState title="Data periode tidak ditemukan" description="Belum ada periode atau tidak ada data yang sesuai pencarian." action={emptyAction} className="m-5" />
+        ) : null}
       </Card>
 
       {masterTab === "Peserta Didik" ? (
@@ -338,6 +377,10 @@ export default function MasterView({
             <span>Kolom: NISN, Nama, Program, Kelas, Jenis Kelamin. Pemisah koma atau titik koma didukung.</span>
             <Button size="sm" variant="ghost" onClick={downloadStudentTemplate}><Download size={16} /> Unduh template</Button>
           </div>
+        </Notice>
+      ) : masterTab === "Periode" ? (
+        <Notice icon={<CalendarDays size={20} />} title="Periode aktif adalah bawaan login">
+          Periode aktif menjadi pilihan awal saat pamong/tutor dan wali kelas login, dan periode kerja awal administrator. Menambah periode baru tidak mengubah periode aktif; gunakan tombol &ldquo;Jadikan aktif&rdquo; bila tahun ajaran berganti. Data tiap periode terpisah dan tidak saling memengaruhi.
         </Notice>
       ) : (
         <Notice icon={<ShieldCheck size={20} />} title="Data master terpisah menurut periode">

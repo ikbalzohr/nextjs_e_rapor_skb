@@ -4,12 +4,14 @@ import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { StaffRecord } from "./components/staff-master-table";
 import MasterEditorModal from "./components/master-editor-modal";
 import ModuleEditorModal, { type ModuleEditorState } from "./components/module-editor-modal";
+import PeriodEditorModal, { type PeriodEditorState } from "./components/period-editor-modal";
 import TpEditorModal, { type TpEditorState } from "./components/tp-editor-modal";
 import { AppLoadError, AppLoadingState } from "./components/ui/app-state";
 import { ConfirmDialog, UnsavedChangesDialog } from "./components/ui/dialog";
 import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
 import { buildCompetencyDescription, buildMergedCompetencyDescription, finalScore as computeFinalScore, type DescriptionPhase } from "./erapor/description";
 import EraporShell, { type AppToast } from "./erapor/erapor-shell";
+import { suggestNextPeriod } from "./erapor/period-utils";
 import { PACKAGE_C_CHOICE_CATALOG, curriculumForStudent } from "./erapor/report-utils";
 import { defaultSettings, tpLabels } from "./erapor/static-data";
 import AttendanceView from "./erapor/views/attendance-view";
@@ -29,6 +31,7 @@ import type {
   MasterEditor,
   MasterEditorKind,
   MasterTab,
+  PeriodRecord,
   Program,
   ReportLockState,
   SchoolSettingsRecord,
@@ -51,7 +54,7 @@ type PendingScopeChange = {
   apply: () => void;
 };
 
-export type WorkingPeriodOption = { academicYear: string; semester: number; label?: string };
+export type WorkingPeriodOption = { academicYear: string; semester: number; label?: string; periodId?: string; isActive?: boolean };
 
 export default function EraporClient({ currentUser, selectedPeriod, availablePeriods, onLogout }: { currentUser: CurrentUser; selectedPeriod: { academicYear: string; semester: number }; availablePeriods?: WorkingPeriodOption[]; onLogout: () => Promise<void> }) {
   const [view, setView] = useState<ViewId>("dashboard");
@@ -110,6 +113,11 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [tpEditor, setTpEditor] = useState<TpEditorState | null>(null);
   // Editor tambah / edit Bab / Unit ATP yang berdiri sendiri.
   const [moduleEditor, setModuleEditor] = useState<ModuleEditorState | null>(null);
+  // Daftar periode untuk pemilih periode admin dan tab Periode. Dimulai
+  // dari daftar yang dimuat portal, lalu diperbarui setempat saat admin
+  // menambah periode atau mengganti periode aktif (tanpa muat ulang).
+  const [periodOptions, setPeriodOptions] = useState<WorkingPeriodOption[]>(availablePeriods ?? []);
+  const [periodEditor, setPeriodEditor] = useState<PeriodEditorState | null>(null);
   const [loadingPeriodData, setLoadingPeriodData] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -504,6 +512,19 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     if (masterTab === "Rombel") setMasterEditor({ kind: "classGroup", data: { code: "", program: "Paket A", className: "I", phase: "A", isActive: true } });
     if (masterTab === "Mata Pelajaran") setMasterEditor({ kind: "subject", data: { code: "", name: "", program: "Paket A", phase: "A-C", groupName: "Umum", isActive: true } });
     if (masterTab === "Penugasan") setMasterEditor({ kind: "assignment", data: { userId: staff.find((item) => item.isActive)?.id ?? 0, subjectId: subjects[0]?.id ?? 0, className: classGroups[0]?.className ?? "Paket A" } });
+    if (masterTab === "Periode") {
+      const suggestion = suggestNextPeriod(periodOptions);
+      const source = periodOptions.find((item) => item.isActive)
+        ?? periodOptions.find((item) => item.academicYear === loadedPeriod.academicYear && item.semester === loadedPeriod.semester)
+        ?? periodOptions[periodOptions.length - 1];
+      setPeriodEditor({
+        startYear: String(suggestion.startYear),
+        semester: suggestion.semester,
+        sourcePeriodId: source?.periodId ?? "",
+        copyStructure: true,
+        copyStudents: false,
+      });
+    }
   };
 
   const setEditorField = (field: string, value: string | number | boolean) => setMasterEditor((current) => current ? ({ ...current, data: { ...current.data, [field]: value } }) : current);
@@ -565,6 +586,71 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       // bila server tidak memberi pesan, pakai pesan umum.
       showToast(lastPersistErrorRef.current ?? "Data belum berhasil disimpan. Periksa kembali isian atau data ganda.", "danger");
     }
+  };
+
+  const periodRecords: PeriodRecord[] = periodOptions.map((option) => ({
+    periodId: option.periodId ?? "",
+    academicYear: option.academicYear,
+    semester: option.semester,
+    label: option.label ?? `${option.academicYear} · Semester ${option.semester}`,
+    isActive: Boolean(option.isActive),
+  }));
+
+  const setPeriodEditorField = (field: keyof PeriodEditorState, value: string | number | boolean) =>
+    setPeriodEditor((current) => current ? ({ ...current, [field]: value }) : current);
+
+  const savePeriod = async () => {
+    if (!periodEditor) return;
+    setSaving(true);
+    const result = await persistJson({
+      action: "createPeriod",
+      newPeriod: {
+        startYear: Number(periodEditor.startYear),
+        semester: periodEditor.semester,
+        sourcePeriodId: periodEditor.sourcePeriodId || undefined,
+        copyStructure: periodEditor.copyStructure,
+        copyStudents: periodEditor.copyStudents,
+      },
+      ...loadedPeriod,
+    });
+    setSaving(false);
+    if (!result.ok || !result.data) {
+      showToast(lastPersistErrorRef.current ?? "Periode belum berhasil dibuat. Periksa kembali isian formulir.", "danger");
+      return;
+    }
+    const created = result.data.period as PeriodRecord;
+    const copied = (result.data.copied ?? {}) as Record<string, number>;
+    setPeriodOptions((current) => [...current, created]
+      .sort((a, b) => a.academicYear.localeCompare(b.academicYear) || a.semester - b.semester));
+    setPeriodEditor(null);
+    const copiedParts = [
+      copied.subjects ? `${copied.subjects} mata pelajaran` : "",
+      copied.assignments ? `${copied.assignments} penugasan` : "",
+      copied.students ? `${copied.students} peserta didik` : "",
+    ].filter(Boolean).join(", ");
+    showToast(`Periode ${created.label} berhasil dibuat${copiedParts ? ` (${copiedParts} disalin)` : ""}. Periode aktif tidak berubah.`);
+  };
+
+  const setActivePeriod = (period: PeriodRecord) => {
+    setConfirmRequest({
+      title: `Jadikan ${period.label} periode aktif?`,
+      description: "Periode aktif menjadi pilihan awal saat pamong/tutor dan wali kelas login, dan periode kerja awal administrator. Data periode lain tidak berubah.",
+      confirmLabel: "Jadikan aktif",
+      tone: "default",
+      onConfirm: async () => {
+        const ok = await persist({ action: "setActivePeriod", targetPeriodId: period.periodId, ...loadedPeriod });
+        if (ok) {
+          setPeriodOptions((current) => current.map((option) => ({
+            ...option,
+            isActive: option.periodId === period.periodId,
+          })));
+        }
+        showToast(
+          ok ? `${period.label} sekarang periode aktif.` : (lastPersistErrorRef.current ?? "Periode aktif belum berhasil diubah."),
+          ok ? "success" : "danger",
+        );
+      },
+    });
   };
 
   const setTpEditorField = (field: string, value: string | number) => setTpEditor((current) => current ? ({ ...current, [field]: value }) : current);
@@ -1083,6 +1169,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       subjects={subjects}
       assignments={assignments}
       assignmentScopeCounts={assignmentScopeCounts}
+      periods={periodRecords}
       currentUserId={currentUser.id}
       onTabChange={(tab) => {
         setMasterTab(tab);
@@ -1099,6 +1186,18 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       onHomeroomAccessChange={updateHomeroomAccess}
       onHomeroomChange={updateHomeroom}
       onTeachingAssignmentChange={updateTeachingAssignment}
+      onSetActivePeriod={setActivePeriod}
+    />
+  );
+
+  const renderPeriodEditor = () => (
+    <PeriodEditorModal
+      editor={periodEditor}
+      periods={periodRecords}
+      saving={saving}
+      onClose={() => setPeriodEditor(null)}
+      onFieldChange={setPeriodEditorField}
+      onSave={savePeriod}
     />
   );
 
@@ -1513,7 +1612,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       currentUser={currentUser}
       academicYear={loadedPeriod.academicYear}
       semester={loadedPeriod.semester}
-      periodOptions={currentUser.role === "admin" ? availablePeriods : undefined}
+      periodOptions={currentUser.role === "admin" ? periodOptions : undefined}
       onPeriodChange={currentUser.role === "admin" ? changeWorkingPeriod : undefined}
       view={view}
       onViewChange={setView}
@@ -1523,6 +1622,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           {renderMasterEditor()}
           {renderTpEditor()}
           {renderModuleEditor()}
+          {renderPeriodEditor()}
           <ConfirmDialog
             open={Boolean(confirmRequest)}
             title={confirmRequest?.title ?? ""}

@@ -10,6 +10,7 @@ import {
   formatPrintFinalScore,
 } from "../app/erapor/description.ts";
 import { curriculumForStudent } from "../app/erapor/report-utils.ts";
+import { suggestNextPeriod, validateNewPeriod } from "../app/erapor/period-utils.ts";
 
 const checks = [];
 function check(name, ok, detail = "") {
@@ -294,6 +295,48 @@ check(
   "merged_remove_tp_text",
   !mergedWithoutFisika.description.includes("menghitung gaya dan gerak"),
   mergedWithoutFisika.description,
+);
+
+// Tambah periode: tahun mulai + semester menjadi tahun ajaran, label, dan
+// periode_id pola PER-2829-1; duplikat dan isian tidak sah ditolak.
+const seedPeriods = [
+  { academicYear: "2025/2026", semester: 1 },
+  { academicYear: "2025/2026", semester: 2 },
+  { academicYear: "2026/2027", semester: 1 },
+  { academicYear: "2026/2027", semester: 2 },
+  { academicYear: "2027/2028", semester: 1 },
+  { academicYear: "2027/2028", semester: 2 },
+];
+const newPeriod = validateNewPeriod({ startYear: 2028, semester: 1, existing: seedPeriods });
+check(
+  "period_new_valid",
+  newPeriod.ok
+    && eq(newPeriod.academicYear, "2028/2029")
+    && eq(newPeriod.periodId, "PER-2829-1")
+    && eq(newPeriod.label, "2028/2029 · Semester 1"),
+  JSON.stringify(newPeriod),
+);
+const duplicatePeriod = validateNewPeriod({ startYear: 2026, semester: 1, existing: seedPeriods });
+check(
+  "period_duplicate_rejected",
+  !duplicatePeriod.ok && duplicatePeriod.error.includes("sudah ada"),
+  JSON.stringify(duplicatePeriod),
+);
+const badYear = validateNewPeriod({ startYear: 202, semester: 1, existing: seedPeriods });
+check("period_bad_year_rejected", !badYear.ok, JSON.stringify(badYear));
+const badSemester = validateNewPeriod({ startYear: 2028, semester: 3, existing: seedPeriods });
+check("period_bad_semester_rejected", !badSemester.ok, JSON.stringify(badSemester));
+const suggestedAfterGenap = suggestNextPeriod(seedPeriods);
+check(
+  "period_suggest_next_year",
+  eq(suggestedAfterGenap.startYear, 2028) && eq(suggestedAfterGenap.semester, 1),
+  JSON.stringify(suggestedAfterGenap),
+);
+const suggestedAfterGanjil = suggestNextPeriod(seedPeriods.slice(0, 5));
+check(
+  "period_suggest_genap",
+  eq(suggestedAfterGanjil.startYear, 2027) && eq(suggestedAfterGanjil.semester, 2),
+  JSON.stringify(suggestedAfterGanjil),
 );
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
