@@ -21,7 +21,8 @@ export type DriveTable =
   | "NILAI_ASAS"
   | "KEHADIRAN_CATATAN"
   | "EKSTRAKURIKULER"
-  | "KUNCI_RAPOR";
+  | "KUNCI_RAPOR"
+  | "RAPOR_MAPEL_TAMPIL";
 
 export type DriveBootstrapData = Record<DriveTable, SheetRow[]>;
 

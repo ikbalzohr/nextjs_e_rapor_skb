@@ -51,7 +51,9 @@ export const ADMIN_ONLY_ACTIONS = new Set([
 ]);
 // upsertObjective TIDAK di sini: admin dan guru pengampu boleh menggunakannya.
 // Guru dibatasi pada mapel penugasannya (diperiksa di handler di bawah);
-// wali kelas tetap ditolak di sana.
+// wali kelas tetap ditolak di sana. deleteObjective mengikuti hak yang
+// sama. reportRowVisibility juga tidak di sini: admin dan wali kelas
+// (hanya rombel binaannya) boleh menggunakannya; guru ditolak di handler.
 
 export async function handleAdminAction(
   body: BootstrapBody,
@@ -662,6 +664,83 @@ export async function handleAdminAction(
     return Response.json({ ok: true, tpId, moduleId: text(moduleRow.modul_id) });
   }
 
+  // Hapus satu Tujuan Pembelajaran (TP) dari sebuah bab ATP.
+  // Hak sama persis dengan tambah/edit TP: admin bebas; guru pengampu
+  // hanya pada mapel penugasan aktifnya di periode ini; wali kelas tidak.
+  // PENGAMAN (wajib): bila TP ini sudah punya nilai di periode mana pun,
+  // hapus DITOLAK dengan menyebut jumlah nilainya — nilai yang sudah
+  // diinput tidak boleh ikut terhapus diam-diam. Deskripsi rapor dihitung
+  // langsung dari TP yang ada, jadi sesudah hapus deskripsi mengikuti.
+  if (body.action === "deleteObjective") {
+    if (session.role !== "admin" && session.role !== "teacher") {
+      return Response.json({ error: "Wali kelas tidak dapat menghapus TP." }, { status: 403 });
+    }
+    const tpId = text(body.objectiveId).trim();
+    if (!tpId) return Response.json({ error: "Tujuan pembelajaran tidak ditemukan." }, { status: 400 });
+    const objectiveRow = (data.TUJUAN_PEMBELAJARAN ?? []).find((row) => text(row.tp_id) === tpId);
+    if (!objectiveRow) return Response.json({ error: "Tujuan pembelajaran tidak ditemukan." }, { status: 404 });
+    const moduleRow = (data.ATP_MODUL ?? []).find((row) => text(row.modul_id) === text(objectiveRow.modul_id));
+    if (!moduleRow) return Response.json({ error: "Bab / unit ATP tujuan pembelajaran ini tidak ditemukan." }, { status: 404 });
+    if (session.role === "teacher") {
+      const teacherId = entityId("PTK", session.userId);
+      const subjectRow = (data.MAPEL ?? []).find((row) => text(row.kode_mapel) === text(moduleRow.kode_mapel));
+      if (!subjectRow || !teacherCanManageModule(data.PENUGASAN ?? [], teacherId, subjectRow, moduleRow.kelas, currentPeriodId)) {
+        return Response.json({ error: "TP ini berada di luar mata pelajaran penugasan Anda pada periode ini." }, { status: 403 });
+      }
+    }
+    // Penjaga lintas periode, sama seperti hapus bab: bila pengecekan ini
+    // gagal, penghapusan ikut gagal (fail-closed).
+    const subjectScores = await driveList("NILAI", { kode_mapel: text(moduleRow.kode_mapel) });
+    const scoredCount = subjectScores.filter((row) => text(row.tp_id) === tpId).length;
+    if (scoredCount > 0) {
+      return Response.json({
+        error: `TP ${text(objectiveRow.kode_tp)} tidak dapat dihapus karena sudah ada ${scoredCount} nilai tersimpan pada TP ini.`,
+      }, { status: 400 });
+    }
+    await driveDelete("TUJUAN_PEMBELAJARAN", { tp_id: tpId }, operationContext);
+    return Response.json({ ok: true, tpId, moduleId: text(moduleRow.modul_id) });
+  }
+
+  // Atur tampil/sembunyi satu baris mata pelajaran rapor untuk satu
+  // rombel pada periode kerja. Berlaku di layar Rapor & PDF, cetakan PDF,
+  // dan kolom ledger rombel itu. Menyembunyikan baris tidak menghapus
+  // nilai. Admin bebas; wali kelas hanya rombel binaannya di periode ini;
+  // guru pengampu ditolak.
+  if (body.action === "reportRowVisibility" && body.reportRow) {
+    if (session.role !== "admin" && session.role !== "homeroom") {
+      return Response.json({ error: "Pengaturan tampil mata pelajaran rapor hanya dapat diubah administrator atau wali kelas." }, { status: 403 });
+    }
+    const rombelId = text(body.reportRow.rombelId).trim();
+    const code = text(body.reportRow.code).trim().toUpperCase();
+    const visible = body.reportRow.visible === true;
+    if (!rombelId || !/^[A-Z]-[A-Z0-9]+$/.test(code)) {
+      return Response.json({ error: "Rombel atau kode baris mata pelajaran tidak valid." }, { status: 400 });
+    }
+    const groupRow = (data.ROMBEL ?? []).find((row) => text(row.rombel_id) === rombelId);
+    if (!groupRow) return Response.json({ error: "Rombel tidak ditemukan." }, { status: 404 });
+    if (session.role === "homeroom") {
+      const teacherId = entityId("PTK", session.userId);
+      const ownsGroup = (data.WALI_KELAS ?? []).some((row) =>
+        text(row.periode_id) === currentPeriodId
+          && text(row.rombel_id) === rombelId
+          && text(row.ptk_id) === teacherId
+          && booleanValue(row.aktif),
+      );
+      if (!ownsGroup) {
+        return Response.json({ error: "Rombel ini bukan rombel binaan Anda pada periode ini." }, { status: 403 });
+      }
+    }
+    await driveUpsert("RAPOR_MAPEL_TAMPIL", {
+      rapor_mapel_tampil_id: `RMT-${currentPeriodId}-${rombelId}-${code}`,
+      periode_id: currentPeriodId,
+      rombel_id: rombelId,
+      kode_baris: code,
+      tampil: visible,
+      diubah_pada: new Date().toISOString(),
+    }, ["periode_id", "rombel_id", "kode_baris"], operationContext);
+    return Response.json({ ok: true, rombelId, code, visible });
+  }
+
   // Tambah tahun ajaran / periode baru (khusus admin, dijaga
   // ADMIN_ONLY_ACTIONS). Periode baru tidak merebut status aktif
   // (aktif=false); periode aktif hanya berubah lewat setActivePeriod.
@@ -696,12 +775,12 @@ export async function handleAdminAction(
     const newPeriodId = validation.periodId;
     const now = new Date().toISOString();
     const operations: DriveOperation[] = [];
-    const copied = { subjects: 0, classGroups: 0, staff: 0, assignments: 0, homerooms: 0, students: 0 };
+    const copied = { subjects: 0, classGroups: 0, staff: 0, assignments: 0, homerooms: 0, students: 0, reportRows: 0 };
 
     const activeOnly = (rows: SheetRow[]) => rows.filter((row) => booleanValue(row.aktif));
 
     if (copyStructure) {
-      const [subjectRows, groupRows, staffRows, assignmentRows, homeroomRows, settingsRows, allAssignments, allHomerooms] =
+      const [subjectRows, groupRows, staffRows, assignmentRows, homeroomRows, settingsRows, reportRowRows, allAssignments, allHomerooms] =
         await Promise.all([
           driveList("MAPEL_PERIODE", { periode_id: sourcePeriodId }),
           driveList("ROMBEL_PERIODE", { periode_id: sourcePeriodId }),
@@ -709,6 +788,7 @@ export async function handleAdminAction(
           driveList("PENUGASAN", { periode_id: sourcePeriodId }),
           driveList("WALI_KELAS", { periode_id: sourcePeriodId }),
           driveList("PENGATURAN", { periode_id: sourcePeriodId }),
+          driveList("RAPOR_MAPEL_TAMPIL", { periode_id: sourcePeriodId }),
           driveList("PENUGASAN"),
           driveList("WALI_KELAS"),
         ]);
@@ -799,6 +879,25 @@ export async function handleAdminAction(
           },
         });
         copied.homerooms += 1;
+      }
+      // Pengaturan tampil baris rapor ikut disalin bersama struktur,
+      // supaya rombel tidak kehilangan pengaturan tampilnya di periode
+      // baru. Periode tanpa pengaturan tetap semua tampil (bawaan).
+      for (const row of reportRowRows) {
+        operations.push({
+          action: "upsert",
+          table: "RAPOR_MAPEL_TAMPIL",
+          keys: ["periode_id", "rombel_id", "kode_baris"],
+          record: {
+            rapor_mapel_tampil_id: `RMT-${newPeriodId}-${text(row.rombel_id)}-${text(row.kode_baris)}`,
+            periode_id: newPeriodId,
+            rombel_id: text(row.rombel_id),
+            kode_baris: text(row.kode_baris),
+            tampil: booleanValue(row.tampil),
+            diubah_pada: now,
+          },
+        });
+        copied.reportRows += 1;
       }
       const settingsRow = settingsRows[0];
       if (settingsRow) {
@@ -891,7 +990,7 @@ export async function handleAdminAction(
       // periode setengah jadi; kegagalan pembersihan dilaporkan apa adanya.
       const cleanupTables: DriveTable[] = [
         "MAPEL_PERIODE", "ROMBEL_PERIODE", "PTK_PERIODE", "PENUGASAN",
-        "WALI_KELAS", "PENGATURAN", "PESERTA_PERIODE", "KEHADIRAN_CATATAN", "PERIODE",
+        "WALI_KELAS", "PENGATURAN", "RAPOR_MAPEL_TAMPIL", "PESERTA_PERIODE", "KEHADIRAN_CATATAN", "PERIODE",
       ];
       const cleanupErrors: string[] = [];
       for (const table of cleanupTables) {

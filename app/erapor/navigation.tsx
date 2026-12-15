@@ -1,5 +1,6 @@
 import {
   BookOpenCheck,
+  BookOpenText,
   CalendarDays,
   ClipboardCheck,
   Database,
@@ -31,6 +32,7 @@ export const navSections: { label: string; items: { id: ViewId; label: string; i
   {
     label: "PELAPORAN",
     items: [
+      { id: "ledger", label: "Ledger", icon: <BookOpenText size={18} /> },
       { id: "reports", label: "Rapor & PDF", icon: <FileText size={18} /> },
       { id: "settings", label: "Pengaturan", icon: <Settings size={18} /> },
     ],

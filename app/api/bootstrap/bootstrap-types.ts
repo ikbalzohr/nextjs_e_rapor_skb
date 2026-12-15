@@ -60,6 +60,8 @@ export type BootstrapAction =
   | "upsertAssignment"
   | "deleteAssignment"
   | "upsertObjective"
+  | "deleteObjective"
+  | "reportRowVisibility"
   | "createModule"
   | "updateModule"
   | "deleteModule"
@@ -97,6 +99,11 @@ export type BootstrapBody = {
   subject?: { id?: number; code: string; name: string; program: Program; phase: string; groupName: string; isActive?: boolean };
   assignment?: { id?: number; userId: number; subjectId: number; className: string };
   objective?: { id?: string; moduleId: string; code: string; description: string; jp?: number };
+  // Hapus satu TP (deleteObjective) memakai objectiveId = tp_id.
+  objectiveId?: string;
+  // Atur tampil baris rapor per rombel (reportRowVisibility): kode_baris
+  // rapor (termasuk C-IPAE/C-IPSE) untuk rombel itu pada periode kerja.
+  reportRow?: { rombelId: string; code: string; visible: boolean };
   module?: { subjectCode: string; title: string; phase: string; grade: string; semester: string };
   // Kelola Bab / Unit ATP mandiri: updateModule memakai moduleId +
   // moduleTitle; deleteModule memakai moduleId.

@@ -45,6 +45,7 @@ type Props = {
   canManageTp: boolean;
   onAddObjective: () => void;
   onEditObjective: (objective: AtpObjectiveRecord) => void;
+  onDeleteObjective: (objective: AtpObjectiveRecord) => void;
   onAddModule: () => void;
   onEditModule: () => void;
   onDeleteModule: () => void;
@@ -73,6 +74,7 @@ export default function CurriculumView({
   canManageTp,
   onAddObjective,
   onEditObjective,
+  onDeleteObjective,
   onAddModule,
   onEditModule,
   onDeleteModule,
@@ -235,9 +237,14 @@ export default function CurriculumView({
                       <td>{objective.jp ? `${objective.jp} JP` : "-"}</td>
                       {canManageTp ? (
                         <td>
-                          <Button variant="ghost" size="icon" onClick={() => onEditObjective(objective)} aria-label={`Edit ${objective.code}`} title={`Edit ${objective.code}`}>
-                            <PencilLine size={16} />
-                          </Button>
+                          <span className="flex items-center gap-1">
+                            <Button variant="ghost" size="icon" onClick={() => onEditObjective(objective)} aria-label={`Edit ${objective.code}`} title={`Edit ${objective.code}`}>
+                              <PencilLine size={16} />
+                            </Button>
+                            <Button variant="danger" size="icon" onClick={() => onDeleteObjective(objective)} aria-label={`Hapus ${objective.code}`} title={`Hapus ${objective.code}`}>
+                              <Trash2 size={15} />
+                            </Button>
+                          </span>
                         </td>
                       ) : null}
                     </tr>

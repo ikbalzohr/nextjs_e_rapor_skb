@@ -12,13 +12,21 @@ import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
 import { buildCompetencyDescription, buildMergedCompetencyDescription, finalScore as computeFinalScore, type DescriptionPhase } from "./erapor/description";
 import EraporShell, { type AppToast } from "./erapor/erapor-shell";
 import { suggestNextPeriod } from "./erapor/period-utils";
-import { PACKAGE_C_CHOICE_CATALOG, curriculumForStudent } from "./erapor/report-utils";
+import {
+  PACKAGE_C_CHOICE_CATALOG,
+  curriculumForStudent,
+  filterVisibleReportRows,
+  hiddenReportRowCodes,
+  ledgerAverage,
+  ledgerColumnsForStudents,
+} from "./erapor/report-utils";
 import { defaultSettings, tpLabels } from "./erapor/static-data";
 import AttendanceView from "./erapor/views/attendance-view";
 import CurriculumView from "./erapor/views/curriculum-view";
 import DashboardView from "./erapor/views/dashboard-view";
 import GradesView from "./erapor/views/grades-view";
 import HomeroomView from "./erapor/views/homeroom-view";
+import LedgerView from "./erapor/views/ledger-view";
 import MasterView from "./erapor/views/master-view";
 import ReportsView from "./erapor/views/reports-view";
 import SettingsView from "./erapor/views/settings-view";
@@ -34,6 +42,7 @@ import type {
   PeriodRecord,
   Program,
   ReportLockState,
+  ReportRowVisibilityRecord,
   SchoolSettingsRecord,
   ScoreDraft,
   Student,
@@ -70,6 +79,11 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [databaseProvider, setDatabaseProvider] = useState("Database");
   const [settings, setSettings] = useState<SchoolSettingsRecord>({ ...defaultSettings, ...selectedPeriod });
   const [reportLock, setReportLock] = useState<ReportLockState>({ locked: false, lockedBy: "", lockedAt: "", note: "" });
+  // Pengaturan tampil baris rapor per rombel pada periode kerja. Tidak ada
+  // pengaturan berarti barisnya tampil (bawaan).
+  const [reportRowVisibility, setReportRowVisibility] = useState<ReportRowVisibilityRecord[]>([]);
+  const [visibilitySaving, setVisibilitySaving] = useState(false);
+  const [ledgerRombelId, setLedgerRombelId] = useState("");
   // Periode kerja yang sedang ditampilkan. Untuk teacher / homeroom nilainya
   // tetap sama dengan periode sesi (terkunci). Untuk admin nilainya bisa
   // diganti lewat dropdown periode tanpa login ulang.
@@ -153,6 +167,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         setSubjects(payload.subjects ?? []);
         setAssignments(payload.assignments ?? []);
         setReportLock(payload.reportLock ?? { locked: false, lockedBy: "", lockedAt: "", note: "" });
+        setReportRowVisibility(payload.reportRowVisibility ?? []);
         setDatabaseConnected(Boolean(payload.database?.connected));
         setDatabaseProvider(payload.database?.provider ?? "Database");
         const firstAssignment = payload.assignments?.[0] as AssignmentRecord | undefined;
@@ -499,6 +514,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       // langsung tampil di Kurikulum dan di kartu TP Input Nilai.
       if (payload.atpModules) setAtpModules(payload.atpModules);
       setReportLock(payload.reportLock ?? { locked: false, lockedBy: "", lockedAt: "", note: "" });
+      setReportRowVisibility(payload.reportRowVisibility ?? []);
       setDatabaseConnected(Boolean(payload.database?.connected));
       setDatabaseProvider(payload.database?.provider ?? "Database");
       setLastSyncedAt(new Date().toISOString());
@@ -818,6 +834,29 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           showToast(deletedCount > 0 ? `Bab "${moduleTitle}" dihapus beserta ${deletedCount} tujuan pembelajaran.` : `Bab "${moduleTitle}" dihapus.`);
         } else {
           showToast(lastPersistErrorRef.current ?? "Bab / unit ATP belum berhasil dihapus.", "danger");
+        }
+        setSaving(false);
+      },
+    });
+  };
+
+  // Hapus satu TP dari bab yang sedang dibuka. Dialog menyebut kode dan
+  // bunyi TP; bila TP itu sudah ada nilainya, server menolak penghapusan
+  // dan penolakan itu ditampilkan apa adanya.
+  const removeObjective = (objective: AtpObjectiveRecord) => {
+    setConfirmRequest({
+      title: `Hapus ${objective.code}?`,
+      description: `“${objective.description}” akan dihapus dari bab ini. Bila TP ini sudah ada nilainya, penghapusan ditolak dan tidak ada data yang berubah.`,
+      confirmLabel: "Hapus TP",
+      tone: "danger",
+      onConfirm: async () => {
+        setSaving(true);
+        const removed = await persistJson({ action: "deleteObjective", objectiveId: objective.id, ...loadedPeriod });
+        if (removed.ok) {
+          await refreshPeriodData();
+          showToast(`${objective.code} berhasil dihapus.`);
+        } else {
+          showToast(lastPersistErrorRef.current ?? "Tujuan pembelajaran belum berhasil dihapus.", "danger");
         }
         setSaving(false);
       },
@@ -1224,6 +1263,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       canManageTp={canInputActiveScope}
       onAddObjective={openNewObjective}
       onEditObjective={openEditObjective}
+      onDeleteObjective={removeObjective}
       onAddModule={openNewModule}
       onEditModule={openEditModule}
       onDeleteModule={removeModule}
@@ -1344,10 +1384,20 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   // ditambah ASAS sebagai komponen ke-7, tanpa pembulatan ke bilangan
   // bulat; deskripsi disusun per banda TP (85 / 71-84 / 1-70) ditambah
   // paragraf ASAS, dengan pembuka mengikuti nilai akhir.
-  const buildReportScoresFor = (student: Student) => {
-    const sourceSubjects = curriculumForStudent(
-      student,
-      subjects.filter((subject) => subject.isActive).map((subject) => subject.code),
+  const buildReportScoresFor = (student: Student, applyVisibility = true) => {
+    // Baris yang disembunyikan wali kelas untuk rombel peserta ini tidak
+    // tampil di rapor/PDF. Peserta tanpa rombel menampilkan semua baris
+    // seperti semula. Arsip dan panel pengaturan memakai daftar lengkap
+    // (applyVisibility=false) supaya tidak ada data yang hilang dari arsip.
+    const hiddenCodes = applyVisibility
+      ? hiddenReportRowCodes(reportRowVisibility, student.rombelId)
+      : new Set<string>();
+    const sourceSubjects = filterVisibleReportRows(
+      curriculumForStudent(
+        student,
+        subjects.filter((subject) => subject.isActive).map((subject) => subject.code),
+      ),
+      hiddenCodes,
     );
     const semesterLabel = loadedPeriod.semester === 1 ? "Ganjil" : "Genap";
     // TP untuk satu kode mapel pada fase / kelas / semester siswa.
@@ -1404,7 +1454,8 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
 
   const reportScores = useMemo(
     () => buildReportScoresFor(selectedStudent),
-    [atpModules, loadedPeriod.semester, selectedStudent],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [atpModules, loadedPeriod.semester, selectedStudent, reportRowVisibility, subjects],
   );
 
   // Arsip rapor periode aktif: unduh snapshot JSON berisi daftar peserta
@@ -1442,7 +1493,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         deskripsiKokurikuler: student.cocurricularDescription ?? "",
         ekstrakurikuler: student.extracurricular ?? [],
         mataPelajaranPilihan: student.electiveSubjectCodes ?? [],
-        nilai: buildReportScoresFor(student),
+        // Arsip menyimpan seluruh baris termasuk yang disembunyikan dari
+        // cetakan, supaya arsip tetap menjadi potret data yang lengkap.
+        nilai: buildReportScoresFor(student, false),
       })),
     };
     const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json;charset=utf-8" });
@@ -1485,6 +1538,152 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const reportIncomplete = missingReportScores > 0 || reportNeedsElectives;
   const reportFormatLabel = `${selectedStudent.program} - Fase ${selectedStudent.phase} - Kelas ${selectedStudent.className}`;
   const canManageElectives = currentUser.role === "admin" || currentUser.role === "homeroom";
+
+  // --- Atur tampil baris rapor per rombel + Ledger wali kelas ---
+  const canManageReportVisibility = currentUser.role === "admin" || currentUser.role === "homeroom";
+  const groupLabel = (group: ClassGroupRecord) =>
+    group.className === group.program
+      ? `${group.code} — ${group.program}`
+      : `${group.code} — ${group.program} Kelas ${group.className}`;
+  // Peserta satu rombel untuk ledger: yang terdaftar di rombel itu,
+  // ditambah peserta seprogram/sekelas yang belum ditetapkan rombelnya
+  // (mis. Kelas IX yang belum dibagi A/B) supaya ledger wali kelasnya
+  // tidak kosong. Rapor peserta tanpa rombel tetap menampilkan semua
+  // baris seperti semula.
+  const ledgerStudentsOf = (group: ClassGroupRecord) => students
+    .filter((student) => student.rombelId
+      ? student.rombelId === group.rombelId
+      : student.program === group.program
+        && (student.className === group.className || group.className === group.program))
+    .sort((a, b) => a.name.localeCompare(b.name, "id-ID"));
+
+  const selectedGroup = classGroups.find(
+    (group) => group.rombelId && group.rombelId === selectedStudent.rombelId,
+  );
+  const visibilityPanel = useMemo(() => {
+    if (!canManageReportVisibility || !selectedGroup) return null;
+    const enrolled = students.filter((student) => student.rombelId === selectedGroup.rombelId);
+    const offeredCodes = subjects.filter((subject) => subject.isActive).map((subject) => subject.code);
+    const columns = ledgerColumnsForStudents(
+      enrolled.map((student) => curriculumForStudent(student, offeredCodes)),
+    );
+    const scoredCodes = new Set<string>();
+    for (const student of enrolled) {
+      for (const row of buildReportScoresFor(student, false)) {
+        if (row.score !== null) scoredCodes.add(row.code);
+      }
+    }
+    const hiddenCodes = hiddenReportRowCodes(reportRowVisibility, selectedGroup.rombelId);
+    return {
+      rombelLabel: groupLabel(selectedGroup),
+      rows: columns.map((column) => ({
+        code: column.code,
+        name: column.name,
+        groupName: column.groupName,
+        visible: !hiddenCodes.has(column.code),
+        hasScore: scoredCodes.has(column.code),
+      })),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canManageReportVisibility, selectedGroup?.rombelId, students, subjects, atpModules, reportRowVisibility, loadedPeriod.semester]);
+
+  const toggleReportRow = (code: string, visible: boolean, hasScore: boolean, name: string) => {
+    if (!selectedGroup) return;
+    const rombelId = selectedGroup.rombelId;
+    const label = groupLabel(selectedGroup);
+    const apply = async () => {
+      const previous = reportRowVisibility;
+      setReportRowVisibility([
+        ...previous.filter((item) => !(item.rombelId === rombelId && item.code === code)),
+        { rombelId, code, visible },
+      ]);
+      setVisibilitySaving(true);
+      const ok = await persist({
+        action: "reportRowVisibility",
+        reportRow: { rombelId, code, visible },
+        ...loadedPeriod,
+      });
+      setVisibilitySaving(false);
+      if (!ok) {
+        setReportRowVisibility(previous);
+        showToast(lastPersistErrorRef.current ?? "Pengaturan tampil mata pelajaran belum berhasil disimpan.", "danger");
+        return;
+      }
+      showToast(visible
+        ? `${name} ditampilkan kembali di rapor ${label}.`
+        : `${name} disembunyikan dari rapor ${label}. Nilai yang tersimpan tidak terhapus.`);
+    };
+    if (!visible && hasScore) {
+      setConfirmRequest({
+        title: `Sembunyikan ${name}?`,
+        description: `Mata pelajaran ini sudah ada nilainya pada rombel ${label}. Barisnya tidak akan tampil di rapor, PDF, dan ledger rombel ini, tetapi nilainya tetap tersimpan dan bisa ditampilkan kembali kapan pun.`,
+        confirmLabel: "Sembunyikan",
+        tone: "warning",
+        onConfirm: apply,
+      });
+      return;
+    }
+    void apply();
+  };
+
+  const ledgerGroups = classGroups
+    .filter((group) => group.isActive)
+    .sort((a, b) => a.program.localeCompare(b.program)
+      || a.className.localeCompare(b.className)
+      || a.code.localeCompare(b.code));
+  const effectiveLedgerGroup = ledgerGroups.find((group) => group.rombelId === ledgerRombelId)
+    ?? ledgerGroups.find((group) => students.some((student) => student.rombelId === group.rombelId))
+    ?? ledgerGroups[0];
+  const ledgerData = useMemo(() => {
+    if (!effectiveLedgerGroup) return { columns: [], rows: [], hiddenCount: 0, unassignedCount: 0 };
+    const groupStudents = ledgerStudentsOf(effectiveLedgerGroup);
+    const offeredCodes = subjects.filter((subject) => subject.isActive).map((subject) => subject.code);
+    const hiddenCodes = hiddenReportRowCodes(reportRowVisibility, effectiveLedgerGroup.rombelId);
+    const allColumns = ledgerColumnsForStudents(
+      groupStudents.map((student) => curriculumForStudent(student, offeredCodes)),
+    );
+    const columns = ledgerColumnsForStudents(
+      groupStudents.map((student) => curriculumForStudent(student, offeredCodes)),
+      hiddenCodes,
+    );
+    const rows = groupStudents.map((student) => {
+      const scoreByCode = new Map(
+        buildReportScoresFor(student, false).map((row) => [row.code, row.score]),
+      );
+      const scores = columns.map((column) => scoreByCode.get(column.code) ?? null);
+      return {
+        studentId: student.id,
+        nisn: student.nisn,
+        name: student.name,
+        scores,
+        average: ledgerAverage(scores),
+      };
+    });
+    return {
+      columns,
+      rows,
+      hiddenCount: allColumns.length - columns.length,
+      unassignedCount: groupStudents.filter((student) => !student.rombelId).length,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveLedgerGroup?.rombelId, students, subjects, atpModules, reportRowVisibility, loadedPeriod.semester]);
+
+  const renderLedger = () => (
+    <LedgerView
+      groups={ledgerGroups.map((group) => ({ rombelId: group.rombelId, label: groupLabel(group) }))}
+      selectedRombelId={effectiveLedgerGroup?.rombelId ?? ""}
+      onRombelChange={setLedgerRombelId}
+      schoolName={settings.schoolName}
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      rombelLabel={effectiveLedgerGroup ? groupLabel(effectiveLedgerGroup) : "-"}
+      homeroomTeacher={effectiveLedgerGroup?.homeroomTeacher ?? ""}
+      columns={ledgerData.columns}
+      rows={ledgerData.rows}
+      hiddenCount={ledgerData.hiddenCount}
+      unassignedCount={ledgerData.unassignedCount}
+    />
+  );
 
   const changeReportProgram = (nextProgram: Program) => {
     setReportProgram(nextProgram);
@@ -1557,6 +1756,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       reportScorePages={reportScorePages}
       isFinalClass={isFinalClass}
       selectedHomeroom={selectedHomeroom}
+      visibilityPanel={visibilityPanel}
+      visibilitySaving={visibilitySaving}
+      onToggleReportRow={toggleReportRow}
       onArchive={downloadReportArchive}
       lastArchiveAt={lastArchiveAt}
       onProgramChange={changeReportProgram}
@@ -1608,6 +1810,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     if (view === "grades") return renderGrades();
     if (view === "homeroom") return renderHomeroom();
     if (view === "attendance") return renderAttendance();
+    if (view === "ledger") return renderLedger();
     if (view === "reports") return renderReports();
     return renderSettings();
   };

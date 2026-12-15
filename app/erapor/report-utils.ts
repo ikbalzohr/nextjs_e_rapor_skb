@@ -115,6 +115,69 @@ export function curriculumForStudent(student: Student, offeredElectiveCodes: str
   ];
 }
 
+// Pengaturan tampil baris rapor per rombel (tabel rapor_mapel_tampil).
+// Wali kelas / administrator dapat menyembunyikan baris mata pelajaran
+// tertentu dari rapor, PDF, dan ledger rombelnya pada satu periode.
+// Bawaan: tidak ada pengaturan berarti tampil, jadi rombel tanpa
+// pengaturan berperilaku persis seperti sebelumnya. Menyembunyikan baris
+// tidak menghapus nilai; barisnya hanya tidak dicetak.
+export type ReportRowVisibilitySetting = {
+  rombelId: string;
+  code: string;
+  visible: boolean;
+};
+
+/** Kode baris yang disembunyikan untuk satu rombel (kosong bila rombel kosong). */
+export function hiddenReportRowCodes(
+  settings: ReportRowVisibilitySetting[],
+  rombelId: string | undefined,
+): Set<string> {
+  const hidden = new Set<string>();
+  if (!rombelId) return hidden;
+  for (const setting of settings) {
+    if (setting.rombelId === rombelId && !setting.visible) hidden.add(setting.code);
+  }
+  return hidden;
+}
+
+/** Saring daftar baris rapor menurut kode yang disembunyikan. */
+export function filterVisibleReportRows<T extends { code: string }>(
+  rows: T[],
+  hiddenCodes: Set<string>,
+): T[] {
+  if (!hiddenCodes.size) return rows;
+  return rows.filter((row) => !hiddenCodes.has(row.code));
+}
+
+/**
+ * Kolom ledger satu rombel: gabungan baris rapor seluruh peserta rombel
+ * itu, urutan mengikuti kemunculan pertama. Untuk Fase F, kolom mapel
+ * pilihan adalah gabungan pilihan yang diambil peserta rombel tersebut;
+ * peserta yang tidak mengambilnya mendapat sel "-".
+ */
+export function ledgerColumnsForStudents(
+  studentRows: ReportSubjectDefinition[][],
+  hiddenCodes: Set<string> = new Set(),
+): ReportSubjectDefinition[] {
+  const columns: ReportSubjectDefinition[] = [];
+  const seen = new Set<string>();
+  for (const rows of studentRows) {
+    for (const row of rows) {
+      if (seen.has(row.code) || hiddenCodes.has(row.code)) continue;
+      seen.add(row.code);
+      columns.push(row);
+    }
+  }
+  return columns;
+}
+
+/** Rata-rata nilai akhir yang terisi pada satu baris ledger (null bila kosong). */
+export function ledgerAverage(scores: Array<number | null>): number | null {
+  const filled = scores.filter((score): score is number => score !== null && Number.isFinite(score));
+  if (!filled.length) return null;
+  return Math.round((filled.reduce((sum, score) => sum + score, 0) / filled.length) * 10) / 10;
+}
+
 export function formatReportDate(value: string) {
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;

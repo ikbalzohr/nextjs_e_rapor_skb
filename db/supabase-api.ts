@@ -27,6 +27,7 @@ const tableNames: Record<DriveTable, string> = {
   KEHADIRAN_CATATAN: "kehadiran_catatan",
   EKSTRAKURIKULER: "ekstrakurikuler",
   KUNCI_RAPOR: "kunci_rapor",
+  RAPOR_MAPEL_TAMPIL: "rapor_mapel_tampil",
 };
 
 const primaryKeys: Record<DriveTable, string[]> = {
@@ -49,6 +50,7 @@ const primaryKeys: Record<DriveTable, string[]> = {
   KEHADIRAN_CATATAN: ["kehadiran_id"],
   EKSTRAKURIKULER: ["ekstrakurikuler_id"],
   KUNCI_RAPOR: ["kunci_rapor_id"],
+  RAPOR_MAPEL_TAMPIL: ["rapor_mapel_tampil_id"],
 };
 
 function credentials() {
@@ -247,6 +249,7 @@ const periodScopedTables = new Set<DriveTable>([
   "KEHADIRAN_CATATAN",
   "EKSTRAKURIKULER",
   "KUNCI_RAPOR",
+  "RAPOR_MAPEL_TAMPIL",
 ]);
 
 export async function supabaseBootstrap(academicYear: string, semester: number) {
@@ -254,15 +257,16 @@ export async function supabaseBootstrap(academicYear: string, semester: number) 
   const tables = Object.keys(tableNames) as DriveTable[];
   const entries = await Promise.all(tables.map(async (table) => {
     const filters = periodScopedTables.has(table) ? { periode_id: currentPeriodId } : {};
-    // NILAI_ASAS adalah tabel baru: bila migrasinya belum diterapkan di
-    // proyek Supabase, jangan sampai seluruh bootstrap gagal — ASAS
-    // dianggap belum ada sampai tabelnya tersedia.
-    if (table === "NILAI_ASAS") {
+    // NILAI_ASAS dan RAPOR_MAPEL_TAMPIL adalah tabel baru: bila
+    // migrasinya belum diterapkan di proyek Supabase, jangan sampai
+    // seluruh bootstrap gagal — isinya dianggap belum ada sampai
+    // tabelnya tersedia (semua baris rapor tampil seperti semula).
+    if (table === "NILAI_ASAS" || table === "RAPOR_MAPEL_TAMPIL") {
       try {
         return [table, await supabaseList(table, filters)] as const;
       } catch (error) {
         if (error instanceof Error && /404|PGRST205|could not find the table/i.test(error.message)) {
-          console.warn("Tabel nilai_asas belum tersedia; nilai ASAS dianggap kosong.");
+          console.warn(`Tabel ${tableNames[table]} belum tersedia; isinya dianggap kosong.`);
           return [table, []] as const;
         }
         throw error;

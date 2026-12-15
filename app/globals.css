@@ -192,7 +192,28 @@ button:disabled {
   .signature-grid > div:nth-child(3) { grid-column: 1; width: 100%; }
 }
 
+/* Ledger wali kelas: matriks nilai akhir satu rombel, dicetak landscape. */
+.ledger-book { min-width: 0; }
+.ledger-sheet { padding: 18px; color: #111; background: #fff; border: 1px solid #D8DEE6; border-radius: 16px; box-shadow: 0 8px 35px rgba(26,47,67,.08); font-family: Arial, Helvetica, sans-serif; }
+.ledger-header { margin-bottom: 12px; text-align: center; }
+.ledger-header p { margin: 0; font-size: 11px; letter-spacing: .04em; }
+.ledger-header h2 { margin: 2px 0; font-size: 16px; letter-spacing: .08em; }
+.ledger-table-wrap { overflow-x: auto; }
+.ledger-table { width: 100%; border-collapse: collapse; font-size: 11px; line-height: 1.35; }
+.ledger-table th, .ledger-table td { padding: 4px 5px; border: 1px solid #333; text-align: center; vertical-align: middle; }
+.ledger-table th { background: #eef3f5; font-size: 10px; }
+.ledger-table .ledger-col-no { width: 30px; }
+.ledger-table .ledger-col-name { min-width: 170px; text-align: left; }
+.ledger-table .ledger-col-nisn { min-width: 86px; }
+.ledger-table .ledger-student-name { text-align: left; }
+.ledger-table .ledger-empty-cell { color: #687985; }
+.ledger-table .ledger-average-cell { font-weight: 700; background: #f4f6f7; }
+.ledger-table tfoot td { font-weight: 700; background: #eef3f5; }
+.ledger-table tfoot td:first-child { text-align: right; }
+.ledger-footnote { margin: 10px 0 0; font-size: 10px; line-height: 1.5; color: #5f6e77; }
+
 @page { size: A4 portrait; margin: 8mm; }
+@page ledger { size: A4 landscape; margin: 8mm; }
 @media print {
   .floating-save-dock { display: none !important; }
   @page { size: A4 portrait; margin: 0; }
@@ -205,6 +226,13 @@ button:disabled {
   .report-score-screen { display: none !important; }
   .report-score-print { display: inline !important; }
   .report-table tr, .report-bottom-grid, .report-note, .signature-grid, .report-description-box { break-inside: avoid; }
+  .ledger-book, .ledger-book * { visibility: visible !important; }
+  .ledger-book { position: absolute; inset: 0 auto auto 0; display: block; width: 100%; }
+  .ledger-sheet { page: ledger; padding: 0; border: none; border-radius: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ledger-table-wrap { overflow: visible; }
+  .ledger-table { font-size: 8.5pt; }
+  .ledger-table th { font-size: 7.5pt; }
+  .ledger-table tr { break-inside: avoid; }
 }
 
 

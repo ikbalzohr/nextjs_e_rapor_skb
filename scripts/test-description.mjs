@@ -9,7 +9,13 @@ import {
   formatFinalScore,
   formatPrintFinalScore,
 } from "../app/erapor/description.ts";
-import { curriculumForStudent } from "../app/erapor/report-utils.ts";
+import {
+  curriculumForStudent,
+  filterVisibleReportRows,
+  hiddenReportRowCodes,
+  ledgerAverage,
+  ledgerColumnsForStudents,
+} from "../app/erapor/report-utils.ts";
 import { suggestNextPeriod, validateNewPeriod } from "../app/erapor/period-utils.ts";
 import {
   nextModuleOrder,
@@ -407,6 +413,72 @@ check("tp_code_rewrite_range", eq(rewriteObjectiveCode("TP 4.1-2", 4, 1), "TP 1.
 check("tp_code_other_scheme_untouched", eq(rewriteObjectiveCode("TP 10.11", 3, 1), "TP 10.11"), rewriteObjectiveCode("TP 10.11", 3, 1));
 check("tp_code_prefix_mismatch_untouched", eq(rewriteObjectiveCode("TP 2.3", 4, 1), "TP 2.3"), rewriteObjectiveCode("TP 2.3", 4, 1));
 check("tp_code_same_order_untouched", eq(rewriteObjectiveCode("TP 1.1", 1, 1), "TP 1.1"), rewriteObjectiveCode("TP 1.1", 1, 1));
+
+// Atur tampil baris rapor per rombel + kolom ledger (2026-12-15):
+// bawaan semua tampil; baris yang disembunyikan hanya berlaku untuk
+// rombel itu; peserta tanpa rombel menampilkan semua baris.
+const visibilitySettings = [
+  { rombelId: "ROM-007", code: "C-SEJMIN", visible: false },
+  { rombelId: "ROM-007", code: "C-SENI", visible: true },
+  { rombelId: "ROM-008", code: "C-PJOK", visible: false },
+];
+check(
+  "visibility_hidden_only_own_rombel",
+  eq([...hiddenReportRowCodes(visibilitySettings, "ROM-007")].join(","), "C-SEJMIN"),
+  [...hiddenReportRowCodes(visibilitySettings, "ROM-007")].join(","),
+);
+check(
+  "visibility_no_rombel_all_visible",
+  eq(hiddenReportRowCodes(visibilitySettings, "").size, 0)
+    && eq(hiddenReportRowCodes(visibilitySettings, undefined).size, 0),
+  "peserta tanpa rombel harus menampilkan semua baris",
+);
+const faseERows = curriculumForStudent(
+  { program: "Paket C", phase: "E", className: "X", electiveSubjectCodes: [] },
+  [],
+);
+const faseEVisible = filterVisibleReportRows(faseERows, hiddenReportRowCodes(visibilitySettings, "ROM-007"));
+check(
+  "visibility_filter_removes_hidden_row",
+  faseERows.some((row) => row.code === "C-SEJMIN")
+    && !faseEVisible.some((row) => row.code === "C-SEJMIN")
+    && eq(faseEVisible.length, faseERows.length - 1),
+  faseEVisible.map((row) => row.code).join(","),
+);
+check(
+  "visibility_filter_default_unchanged",
+  eq(filterVisibleReportRows(faseERows, new Set()).length, faseERows.length),
+  "tanpa pengaturan, daftar baris tidak berubah",
+);
+// Kolom ledger Fase F: gabungan mapel pilihan peserta rombel itu,
+// urutan kemunculan pertama, tanpa duplikat; baris tersembunyi tidak
+// menjadi kolom.
+const faseFStudentA = curriculumForStudent(
+  { program: "Paket C", phase: "F", className: "XII", electiveSubjectCodes: ["C-BIO", "C-KIM", "C-FIS", "C-EKO"] },
+  [],
+);
+const faseFStudentB = curriculumForStudent(
+  { program: "Paket C", phase: "F", className: "XII", electiveSubjectCodes: ["C-EKO", "C-GEO", "C-SOS", "C-SEJMIN"] },
+  [],
+);
+const ledgerColumns = ledgerColumnsForStudents([faseFStudentA, faseFStudentB]);
+const ledgerCodes = ledgerColumns.map((column) => column.code);
+check(
+  "ledger_columns_union_electives",
+  ["C-BIO", "C-KIM", "C-FIS", "C-EKO", "C-GEO", "C-SOS", "C-SEJMIN"].every((code) => ledgerCodes.includes(code))
+    && eq(new Set(ledgerCodes).size, ledgerCodes.length)
+    && ledgerCodes.indexOf("C-BIO") < ledgerCodes.indexOf("C-GEO"),
+  ledgerCodes.join(","),
+);
+check(
+  "ledger_columns_exclude_hidden",
+  !ledgerColumnsForStudents([faseFStudentA, faseFStudentB], new Set(["C-SEJMIN"]))
+    .some((column) => column.code === "C-SEJMIN"),
+  "baris tersembunyi tidak menjadi kolom ledger",
+);
+check("ledger_average_filled_only", eq(ledgerAverage([80, null, 90, null]), 85), `avg=${ledgerAverage([80, null, 90, null])}`);
+check("ledger_average_empty_null", eq(ledgerAverage([null, null]), null), `avg=${ledgerAverage([null, null])}`);
+check("ledger_average_one_decimal", eq(ledgerAverage([80, 81, 82]), 81), `avg=${ledgerAverage([80, 81, 82])}`);
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

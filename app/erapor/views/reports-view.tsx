@@ -6,6 +6,8 @@ import {
   Check,
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
   LockKeyhole,
   Printer,
   RefreshCw,
@@ -37,6 +39,19 @@ export type ReportPageItem = {
   detail: string;
 };
 
+export type ReportVisibilityRow = {
+  code: string;
+  name: string;
+  groupName: string;
+  visible: boolean;
+  hasScore: boolean;
+};
+
+export type ReportVisibilityPanel = {
+  rombelLabel: string;
+  rows: ReportVisibilityRow[];
+};
+
 type Props = {
   students: Student[];
   reportProgram: Program;
@@ -61,6 +76,12 @@ type Props = {
   reportScorePages: ReportScoreRow[][];
   isFinalClass: boolean;
   selectedHomeroom: string;
+  // Panel atur tampil baris rapor rombel peserta terpilih (wali kelas /
+  // administrator). Null bila peran tidak boleh mengatur atau peserta
+  // belum punya rombel.
+  visibilityPanel: ReportVisibilityPanel | null;
+  visibilitySaving: boolean;
+  onToggleReportRow: (code: string, visible: boolean, hasScore: boolean, name: string) => void;
   onArchive: () => void;
   lastArchiveAt: string | null;
   onProgramChange: (program: Program) => void;
@@ -94,6 +115,9 @@ export default function ReportsView({
   reportScorePages,
   isFinalClass,
   selectedHomeroom,
+  visibilityPanel,
+  visibilitySaving,
+  onToggleReportRow,
   onArchive,
   lastArchiveAt,
   onProgramChange,
@@ -196,6 +220,62 @@ export default function ReportsView({
           <div className="mt-5 flex flex-col gap-3 border-t border-app-border pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="flex max-w-3xl items-start gap-2 text-[11.5px] leading-5 text-app-muted"><ShieldCheck size={16} className="mt-0.5 shrink-0" />{reportLocked ? "Periode rapor telah dikunci; mata pelajaran pilihan hanya dapat dilihat sampai administrator membuka kunci." : canManageElectives ? "Kurikulum Merdeka tidak memakai jurusan IPA/IPS yang kaku; rapor mencetak pilihan individual yang tersimpan untuk periode ini." : "Pilihan mata pelajaran ditetapkan oleh administrator atau wali kelas dan berlaku khusus untuk periode aktif."}</p>
             {canManageElectives ? <Button variant="primary" onClick={() => void onSaveElectives()} disabled={!packageCChoiceValid || saving || reportLocked}>{saving ? <RefreshCw size={16} /> : <Check size={16} />} Simpan pilihan</Button> : null}
+          </div>
+        </Card>
+      ) : null}
+
+      {visibilityPanel ? (
+        <Card className="p-5 md:p-6 no-print">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <span className="text-[11px] font-bold tracking-[0.14em] text-app-blue">ATUR TAMPIL RAPOR ROMBEL</span>
+              <h3 className="mt-1 font-serif text-lg font-semibold tracking-[-0.025em] text-app-ink">Mata pelajaran yang tampil di rapor {visibilityPanel.rombelLabel}</h3>
+              <p className="mt-1.5 max-w-3xl text-[12px] leading-5 text-app-muted">
+                Sakelar ini berlaku untuk seluruh peserta didik rombel tersebut pada periode ini, di layar rapor, cetakan PDF, dan ledger. Menyembunyikan mata pelajaran tidak menghapus nilai yang sudah tersimpan; tampilkan kembali kapan pun untuk memunculkannya lagi.
+              </p>
+            </div>
+            <Badge variant={visibilityPanel.rows.some((row) => !row.visible) ? "warning" : "success"}>
+              {visibilityPanel.rows.filter((row) => row.visible).length}/{visibilityPanel.rows.length} tampil
+            </Badge>
+          </div>
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {visibilityPanel.rows.map((row) => (
+              <div
+                key={row.code}
+                className={cn(
+                  "flex items-start justify-between gap-3 rounded-xl border p-3 transition",
+                  row.visible ? "border-app-border bg-white" : "border-app-gold/40 bg-app-accent-soft/60",
+                )}
+              >
+                <span className="min-w-0">
+                  <strong className={cn("block text-[12.5px]", row.visible ? "text-app-ink" : "text-app-muted line-through")}>{row.name}</strong>
+                  <small className="mt-1 block text-[11px] text-app-muted">
+                    {row.groupName}
+                    {row.hasScore ? " · sudah ada nilai" : ""}
+                    {row.visible ? "" : " · disembunyikan"}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={row.visible}
+                  aria-label={`${row.visible ? "Sembunyikan" : "Tampilkan"} ${row.name} di rapor ${visibilityPanel.rombelLabel}`}
+                  title={row.visible ? `Sembunyikan ${row.name}` : `Tampilkan ${row.name}`}
+                  disabled={visibilitySaving}
+                  onClick={() => onToggleReportRow(row.code, !row.visible, row.hasScore, row.name)}
+                  className={cn(
+                    "flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent disabled:opacity-50",
+                    row.visible
+                      ? "border-app-success/30 bg-app-success/5 text-app-success hover:border-app-gold"
+                      : "border-app-gold/50 bg-white text-app-navy hover:border-app-accent",
+                  )}
+                >
+                  {row.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                  {row.visible ? "Tampil" : "Sembunyi"}
+                </button>
+              </div>
+            ))}
           </div>
         </Card>
       ) : null}

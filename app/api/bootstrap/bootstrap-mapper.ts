@@ -153,6 +153,7 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
     const teacher = homeroom ? staffById.get(text(homeroom.ptk_id)) : undefined;
     return {
       id: numericId(row.rombel_id),
+      rombelId: text(row.rombel_id),
       code: text(row.kode_rombel),
       program: text(row.program) as Program,
       className: text(row.kelas_kelompok),
@@ -236,6 +237,17 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
     note: text(reportLockRow?.catatan),
   };
 
+  // Pengaturan tampil baris rapor per rombel pada periode ini. Tidak ada
+  // baris pengaturan berarti baris rapornya tampil (bawaan).
+  const reportRowVisibility = (data.RAPOR_MAPEL_TAMPIL ?? [])
+    .filter((row) => text(row.periode_id) === currentPeriodId)
+    .map((row) => ({
+      rombelId: text(row.rombel_id),
+      code: text(row.kode_baris),
+      visible: booleanValue(row.tampil),
+    }))
+    .filter((item) => item.rombelId && item.code);
+
   const settingsRow = (data.PENGATURAN ?? [])[0] ?? {};
   const settings = {
     schoolName: text(settingsRow.nama_satuan) || "UPT SPNF SKB Mopani Buol",
@@ -270,6 +282,7 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
       assignments: ownAssignments,
       settings,
       reportLock,
+      reportRowVisibility: [],
     };
   }
   if (role === "homeroom") {
@@ -288,7 +301,8 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
       assignments: ownAssignments,
       settings,
       reportLock,
+      reportRowVisibility: reportRowVisibility.filter((item) => ownedRombelIds.has(item.rombelId)),
     };
   }
-  return { students: typedStudents, staff: typedStaff, classGroups: typedGroups, subjects: typedSubjects, assignments: typedAssignments, settings, reportLock };
+  return { students: typedStudents, staff: typedStaff, classGroups: typedGroups, subjects: typedSubjects, assignments: typedAssignments, settings, reportLock, reportRowVisibility };
 }

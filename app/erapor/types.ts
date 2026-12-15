@@ -5,6 +5,7 @@
   | "grades"
   | "homeroom"
   | "attendance"
+  | "ledger"
   | "reports"
   | "settings";
 
@@ -85,6 +86,10 @@ export type MasterEditor = {
 
 export type ClassGroupRecord = {
   id: number;
+  // ID rombel apa adanya dari database (mis. "ROM-007"); dipakai untuk
+  // mencocokkan peserta didik (Student.rombelId) dan pengaturan tampil
+  // baris rapor per rombel.
+  rombelId: string;
   code: string;
   program: Program;
   className: string;
@@ -127,6 +132,14 @@ export type SchoolSettingsRecord = {
   semester: number;
   reportDate: string;
   reportPlace: string;
+};
+
+// Pengaturan tampil satu baris rapor untuk satu rombel pada periode
+// kerja. Tidak ada pengaturan berarti barisnya tampil (bawaan).
+export type ReportRowVisibilityRecord = {
+  rombelId: string;
+  code: string;
+  visible: boolean;
 };
 
 export type ReportLockState = {
