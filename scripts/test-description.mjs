@@ -11,6 +11,11 @@ import {
 } from "../app/erapor/description.ts";
 import { curriculumForStudent } from "../app/erapor/report-utils.ts";
 import { suggestNextPeriod, validateNewPeriod } from "../app/erapor/period-utils.ts";
+import {
+  nextModuleOrder,
+  renumberedModuleOrders,
+  rewriteObjectiveCode,
+} from "../app/erapor/module-utils.ts";
 
 const checks = [];
 function check(name, ok, detail = "") {
@@ -338,6 +343,70 @@ check(
   eq(suggestedAfterGanjil.startYear, 2027) && eq(suggestedAfterGanjil.semester, 2),
   JSON.stringify(suggestedAfterGanjil),
 );
+
+// Penomoran bab per semester (keputusan Tuan 2026-12-14): bab baru di
+// Ganjil tidak melompat karena bab Genap, dan Genap mulai lagi dari 1.
+// Kasus pemicu: Geografi Kelas X Ganjil bab 1, 2 dan Genap bab 3 —
+// bab baru Ganjil harus nomor 3, bukan 4.
+const geoScope = { subjectCode: "C-GEO", phase: "E", grade: "X" };
+const geoBefore = [
+  { moduleId: "x-01-dasar", ...geoScope, semester: "Ganjil", order: 1 },
+  { moduleId: "x-02-peta", ...geoScope, semester: "Ganjil", order: 2 },
+  { moduleId: "x-03-interaksi", ...geoScope, semester: "Genap", order: 3 },
+];
+check(
+  "module_order_next_ganjil_not_skip",
+  eq(nextModuleOrder(geoBefore, { ...geoScope, semester: "Ganjil" }), 3),
+  `next=${nextModuleOrder(geoBefore, { ...geoScope, semester: "Ganjil" })}`,
+);
+check(
+  "module_order_next_genap_independent",
+  eq(nextModuleOrder(geoBefore, { ...geoScope, semester: "Genap" }), 4),
+  `next=${nextModuleOrder(geoBefore, { ...geoScope, semester: "Genap" })}`,
+);
+check(
+  "module_order_empty_scope_starts_at_1",
+  eq(nextModuleOrder([], { ...geoScope, semester: "Ganjil" }), 1),
+  `next=${nextModuleOrder([], { ...geoScope, semester: "Ganjil" })}`,
+);
+// Renumbering data lama: Geografi X Ganjil 1, 2, 4 menjadi 1, 2, 3 dan
+// Genap 3 menjadi 1; Ekonomi X Genap 4, 5, 6 menjadi 1, 2, 3.
+const geoAfter = [
+  ...geoBefore,
+  { moduleId: "x-04-geosfer", ...geoScope, semester: "Ganjil", order: 4 },
+];
+const geoRenumbered = renumberedModuleOrders(geoAfter);
+check(
+  "module_renumber_geografi",
+  eq(geoRenumbered.get("x-01-dasar"), 1)
+    && eq(geoRenumbered.get("x-02-peta"), 2)
+    && eq(geoRenumbered.get("x-04-geosfer"), 3)
+    && eq(geoRenumbered.get("x-03-interaksi"), 1),
+  JSON.stringify([...geoRenumbered]),
+);
+const ekoScope = { subjectCode: "C-EKO", phase: "E", grade: "X" };
+const ekoModules = [1, 2, 3].map((order) => ({
+  moduleId: `x-0${order}-ganjil`, ...ekoScope, semester: "Ganjil", order,
+})).concat([4, 5, 6].map((order) => ({
+  moduleId: `x-0${order}-genap`, ...ekoScope, semester: "Genap", order,
+})));
+const ekoRenumbered = renumberedModuleOrders(ekoModules);
+check(
+  "module_renumber_ekonomi",
+  eq(ekoRenumbered.get("x-01-ganjil"), 1)
+    && eq(ekoRenumbered.get("x-03-ganjil"), 3)
+    && eq(ekoRenumbered.get("x-04-genap"), 1)
+    && eq(ekoRenumbered.get("x-06-genap"), 3),
+  JSON.stringify([...ekoRenumbered]),
+);
+// Kode TP mengikuti nomor bab baru hanya untuk pola yang awalannya
+// nomor bab lama; skema kode lain tidak disentuh.
+check("tp_code_rewrite_plain", eq(rewriteObjectiveCode("TP 4.1", 4, 1), "TP 1.1"), rewriteObjectiveCode("TP 4.1", 4, 1));
+check("tp_code_rewrite_phase_letter", eq(rewriteObjectiveCode("TP E.4.2", 4, 1), "TP E.1.2"), rewriteObjectiveCode("TP E.4.2", 4, 1));
+check("tp_code_rewrite_range", eq(rewriteObjectiveCode("TP 4.1-2", 4, 1), "TP 1.1-2"), rewriteObjectiveCode("TP 4.1-2", 4, 1));
+check("tp_code_other_scheme_untouched", eq(rewriteObjectiveCode("TP 10.11", 3, 1), "TP 10.11"), rewriteObjectiveCode("TP 10.11", 3, 1));
+check("tp_code_prefix_mismatch_untouched", eq(rewriteObjectiveCode("TP 2.3", 4, 1), "TP 2.3"), rewriteObjectiveCode("TP 2.3", 4, 1));
+check("tp_code_same_order_untouched", eq(rewriteObjectiveCode("TP 1.1", 1, 1), "TP 1.1"), rewriteObjectiveCode("TP 1.1", 1, 1));
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

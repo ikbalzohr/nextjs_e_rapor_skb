@@ -200,7 +200,7 @@ export default function CurriculumView({
           <Field label="Tingkat / Kelas"><SelectInput value={effectiveGrade} onChange={(event) => onGradeChange(event.target.value)}>{gradeOptions.map((item) => <option key={item}>{item}</option>)}</SelectInput></Field>
           <Field label="Mata pelajaran"><SelectInput value={effectiveSubjectCode} onChange={(event) => onSubjectChange(event.target.value)}>{subjectOptions.map((item) => <option value={item.code} key={item.code}>{item.name}</option>)}</SelectInput></Field>
           <Field label="Semester - mengikuti periode aktif"><SelectInput value={semesterLabel} disabled icon={<LockKeyhole size={14} />}><option>Ganjil</option><option>Genap</option></SelectInput></Field>
-          <Field label="Bab / Unit ATP"><SelectInput value={activeModule?.moduleId ?? ""} onChange={(event) => onModuleChange(event.target.value)}>{moduleOptions.map((item) => <option value={item.moduleId} key={`${item.subjectCode}-${item.grade}-${item.moduleId}`}>{item.moduleOrder}. {item.moduleTitle}</option>)}</SelectInput></Field>
+          <Field label="Bab / Unit ATP" hint="Penomoran bab per semester — Semester Genap mulai lagi dari Bab 1."><SelectInput value={activeModule?.moduleId ?? ""} onChange={(event) => onModuleChange(event.target.value)}>{moduleOptions.map((item) => <option value={item.moduleId} key={`${item.subjectCode}-${item.grade}-${item.moduleId}`}>{item.moduleOrder}. {item.moduleTitle}</option>)}</SelectInput></Field>
         </div>
 
         {activeModule ? (

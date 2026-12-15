@@ -263,13 +263,17 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const effectiveSubjectCode = subjectOptions.some((item) => item.code === subjectCode)
     ? subjectCode
     : subjectOptions[0]?.code ?? "DEMO";
-  const moduleOptions = atpModules.filter(
-    (item) =>
-      item.phase === effectivePhase &&
-      item.grade === effectiveGrade &&
-      item.subjectCode === effectiveSubjectCode &&
-      item.semester === semesterLabel,
-  );
+  // Daftar bab selalu satu semester dan diurutkan menurut nomor bab
+  // per semester (1, 2, 3, …), bukan urutan baris dari database.
+  const moduleOptions = atpModules
+    .filter(
+      (item) =>
+        item.phase === effectivePhase &&
+        item.grade === effectiveGrade &&
+        item.subjectCode === effectiveSubjectCode &&
+        item.semester === semesterLabel,
+    )
+    .sort((a, b) => a.moduleOrder - b.moduleOrder || a.moduleId.localeCompare(b.moduleId));
   const activeModule = moduleOptions.find((item) => item.moduleId === moduleId) ?? moduleOptions[0];
   const activeObjectives: AtpObjectiveRecord[] = activeModule?.objectives ?? tpLabels.map((description, index) => ({
     id: `${effectiveSubjectCode}-${index + 1}`,
@@ -1353,6 +1357,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           && module.phase === student.phase
           && module.grade === student.className
           && module.semester === semesterLabel)
+        .sort((a, b) => a.moduleOrder - b.moduleOrder || a.moduleId.localeCompare(b.moduleId))
         .flatMap((module) => module.objectives.map((objective) => ({ objective, subjectCode: module.subjectCode })))
         .filter((item, index, items) => items.findIndex((candidate) => candidate.objective.id === item.objective.id && candidate.subjectCode === item.subjectCode) === index)
         .map((item) => ({

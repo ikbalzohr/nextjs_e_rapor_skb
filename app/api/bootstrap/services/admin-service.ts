@@ -21,6 +21,7 @@ import {
   HOMEROOM_ACCESS_LOCKED_VALUE,
   HOMEROOM_ACCESS_OPEN_VALUE,
 } from "../../../../db/homeroom-access";
+import { nextModuleOrder } from "../../../erapor/module-utils";
 import { validateNewPeriod } from "../../../erapor/period-utils";
 import { teacherCanManageModule } from "../bootstrap-mapper";
 import { rowId, runOperations } from "../bootstrap-shared";
@@ -465,8 +466,9 @@ export async function handleAdminAction(
     if (titleClash) return Response.json({ error: "Nama ATP sudah digunakan pada mata pelajaran, fase, kelas, dan semester ini." }, { status: 400 });
     // modul_id mengikuti pola data yang sudah ada: {kelas}-{urutan}-{slug},
     // mis. x-01-hakikat-ilmu-ekonomi-kebutuhan-dan-kelangkaan. Urutan
-    // mengikuti nomor terbesar untuk mapel + fase + kelas itu (lintas
-    // semester, seperti data yang sudah ada).
+    // adalah nomor bab PER SEMESTER: nomor terbesar untuk mapel + fase +
+    // kelas + semester yang sama + 1, jadi Semester Genap mulai lagi dari
+    // Bab 1 dan bab baru di Ganjil tidak melompat karena bab Genap.
     const slug = title
       .toLowerCase()
       .normalize("NFKD")
@@ -475,15 +477,25 @@ export async function handleAdminAction(
       .slice(0, 60)
       .replace(/-+$/g, "") || "bab-baru";
     const taken = new Set((data.ATP_MODUL ?? []).map((row) => text(row.modul_id)));
-    const sameScope = (data.ATP_MODUL ?? []).filter((row) =>
-      text(row.kode_mapel) === subjectCode && text(row.fase) === phase && text(row.kelas) === grade,
-    );
     const gradeSlug = grade.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "x";
-    let order = Math.max(0, ...sameScope.map((row) => numberValue(row.urutan_modul))) + 1;
+    const order = nextModuleOrder(
+      (data.ATP_MODUL ?? []).map((row) => ({
+        subjectCode: text(row.kode_mapel),
+        phase: text(row.fase),
+        grade: text(row.kelas),
+        semester: text(row.semester),
+        order: numberValue(row.urutan_modul),
+      })),
+      { subjectCode, phase, grade, semester },
+    );
+    // Nomor urut yang sama bisa muncul di semester lain; slug yang
+    // membedakan modul_id. Bila slug-nya pun sama persis, tambahkan
+    // akhiran angka pada slug — nomor babnya tidak ikut berubah.
     let moduleId = `${gradeSlug}-${String(order).padStart(2, "0")}-${slug}`;
+    let suffix = 2;
     while (taken.has(moduleId)) {
-      order += 1;
-      moduleId = `${gradeSlug}-${String(order).padStart(2, "0")}-${slug}`;
+      moduleId = `${gradeSlug}-${String(order).padStart(2, "0")}-${slug}-${suffix}`;
+      suffix += 1;
     }
     await driveUpsert("ATP_MODUL", {
       modul_id: moduleId,
