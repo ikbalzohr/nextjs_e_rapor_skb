@@ -17,10 +17,6 @@ import {
   type DriveTable,
   type SheetRow,
 } from "../../../../db/database";
-import {
-  HOMEROOM_ACCESS_LOCKED_VALUE,
-  HOMEROOM_ACCESS_OPEN_VALUE,
-} from "../../../../db/homeroom-access";
 import { nextModuleOrder } from "../../../erapor/module-utils";
 import { validateNewPeriod } from "../../../erapor/period-utils";
 import { teacherCanManageModule } from "../bootstrap-mapper";
@@ -32,7 +28,6 @@ export const ADMIN_ONLY_ACTIONS = new Set([
   "sync",
   "settings",
   "staffPeriod",
-  "homeroomAccess",
   "homeroom",
   "teachingAssignment",
   "upsertStaff",
@@ -152,7 +147,7 @@ export async function handleAdminAction(
           ptk_id: ptkIdValue,
           peran: body.staff.role,
           aktif: true,
-          paket_akses: text(periodStaff?.paket_akses) || HOMEROOM_ACCESS_LOCKED_VALUE,
+          paket_akses: text(periodStaff?.paket_akses),
           diubah_pada: new Date().toISOString(),
         },
       },
@@ -369,33 +364,6 @@ export async function handleAdminAction(
       diubah_pada: new Date().toISOString(),
     }, ["periode_id", "ptk_id"], operationContext);
     return Response.json({ ok: true });
-  }
-
-  if (body.action === "homeroomAccess") {
-    const ptkIdValue = body.userId ? rowId(data.PTK ?? [], "ptk_id", body.userId) : "";
-    const staffRow = (data.PTK ?? []).find((row) => text(row.ptk_id) === ptkIdValue);
-    const periodStaff = (data.PTK_PERIODE ?? []).find((row) =>
-      text(row.periode_id) === currentPeriodId && text(row.ptk_id) === ptkIdValue,
-    );
-    const hasHomeroomAssignment = (data.WALI_KELAS ?? []).some((row) =>
-      text(row.periode_id) === currentPeriodId
-        && text(row.ptk_id) === ptkIdValue
-        && booleanValue(row.aktif),
-    );
-    if (!ptkIdValue || !staffRow || !periodStaff || body.homeroomAccessOpen === undefined) {
-      return Response.json({ error: "Pengaturan akses Wali Kelas tidak lengkap." }, { status: 400 });
-    }
-    if (!hasHomeroomAssignment) {
-      return Response.json({ error: "PTK ini belum memiliki penugasan Wali Kelas pada periode aktif." }, { status: 400 });
-    }
-    await driveUpsert("PTK_PERIODE", {
-      ...periodStaff,
-      periode_id: currentPeriodId,
-      ptk_id: ptkIdValue,
-      paket_akses: body.homeroomAccessOpen ? HOMEROOM_ACCESS_OPEN_VALUE : HOMEROOM_ACCESS_LOCKED_VALUE,
-      diubah_pada: new Date().toISOString(),
-    }, ["periode_id", "ptk_id"], operationContext);
-    return Response.json({ ok: true, homeroomAccessOpen: body.homeroomAccessOpen });
   }
 
   if (body.action === "homeroom") {

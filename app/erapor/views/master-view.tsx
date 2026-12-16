@@ -57,7 +57,6 @@ type Props = {
   onDelete: (kind: MasterEditorKind, id: number, label: string, extra?: Record<string, unknown>) => void | Promise<void>;
   onResetStaffPassword: (item: StaffRecord) => void | Promise<void>;
   onStaffStatusChange: (userId: number, active: boolean) => void | Promise<void>;
-  onHomeroomAccessChange: (item: StaffRecord, open: boolean) => void | Promise<void>;
   onHomeroomChange: (classGroupId: number, userId: number) => void | Promise<void>;
   onTeachingAssignmentChange: (assignmentId: number, userId: number) => void | Promise<void>;
   onSetActivePeriod: (period: PeriodRecord) => void | Promise<void>;
@@ -105,7 +104,6 @@ export default function MasterView({
   onDelete,
   onResetStaffPassword,
   onStaffStatusChange,
-  onHomeroomAccessChange,
   onHomeroomChange,
   onTeachingAssignmentChange,
   onSetActivePeriod,
@@ -258,7 +256,6 @@ export default function MasterView({
               onResetPassword={(item) => void onResetStaffPassword(item)}
               onDelete={(item) => void onDelete("staff", item.id, item.name)}
               onStatusChange={(userId, isActive) => void onStaffStatusChange(userId, isActive)}
-              onHomeroomAccessChange={(item, open) => void onHomeroomAccessChange(item, open)}
             />
           ) : <EmptyState title="Data PTK tidak ditemukan" description="Belum ada PTK atau tidak ada data yang sesuai pencarian." action={emptyAction} className="m-5" />
         ) : null}

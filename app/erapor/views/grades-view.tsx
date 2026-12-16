@@ -111,7 +111,7 @@ export default function GradesView({
   return (
     <Stack className={cn(Boolean(pendingScoreCount || savingScores || scoreSaveStatus === "error") && "pb-24")}>
       <PageHeader
-        eyebrow="PAMONG / TUTOR"
+        eyebrow="PENILAIAN"
         title="Input nilai per tujuan pembelajaran"
         description="Nilai akhir mata pelajaran dihitung dari rata-rata TP yang dinilai ditambah nilai ASAS. Nilai 0 tidak masuk perhitungan rata-rata."
         actions={(
@@ -176,11 +176,13 @@ export default function GradesView({
           </div>
         </div>
 
-        {currentUserRole === "teacher" && !canInputActiveScope ? (
+        {currentUserRole !== "admin" && !canInputActiveScope ? (
           <EmptyState
             icon={<LockKeyhole size={22} />}
-            title="Mapel tidak termasuk penugasan"
-            description="Akun ini tidak dapat membuka atau menyimpan nilai pada kombinasi program, kelas, dan mata pelajaran tersebut."
+            title={currentUserRole === "homeroom" ? "Kelas di luar rombel binaan" : "Mapel tidak termasuk penugasan"}
+            description={currentUserRole === "homeroom"
+              ? "Wali kelas dapat menginput nilai semua mata pelajaran, tetapi hanya untuk peserta didik rombel binaannya pada periode ini."
+              : "Akun ini tidak dapat membuka atau menyimpan nilai pada kombinasi program, kelas, dan mata pelajaran tersebut."}
             className="m-5"
           />
         ) : null}
@@ -294,7 +296,11 @@ export default function GradesView({
         ) : null}
 
         {!programStudents.length ? (
-          <EmptyState icon={<Users size={22} />} title="Belum ada warga belajar pada kelas ini" description={currentUserRole === "teacher" ? "Pilih kelas lain atau hubungi Administrator untuk melengkapi data peserta didik pada penugasan ini." : "Pilih kelas lain atau lengkapi data peserta didik melalui menu Data Master."} action={<Button onClick={() => document.getElementById("grade-scope-select")?.focus()}>Pilih kelas lain</Button>} className="m-5" />
+          <EmptyState icon={<Users size={22} />} title="Belum ada warga belajar pada kelas ini" description={currentUserRole === "teacher"
+            ? "Pilih kelas lain atau hubungi Administrator untuk melengkapi data peserta didik pada penugasan ini."
+            : currentUserRole === "homeroom"
+              ? "Peserta didik rombel binaan pada kelas ini belum ada, atau peserta didiknya belum ditetapkan rombelnya. Hubungi Administrator untuk melengkapinya."
+              : "Pilih kelas lain atau lengkapi data peserta didik melalui menu Data Master."} action={<Button onClick={() => document.getElementById("grade-scope-select")?.focus()}>Pilih kelas lain</Button>} className="m-5" />
         ) : null}
 
         <div className="flex items-start gap-2 border-t border-app-border px-5 py-4 text-[11.5px] leading-5 text-app-muted md:px-6">

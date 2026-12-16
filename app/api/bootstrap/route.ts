@@ -5,7 +5,7 @@ import {
   driveBootstrap,
   periodId,
 } from "../../../db/database";
-import { homeroomAccessDecision } from "../../../db/homeroom-access";
+import { homeroomAssignmentDecision } from "../../../db/homeroom-access";
 import { resolveEffectivePeriod } from "../../../db/periods";
 import {
   assignmentCoversClass,
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
     const { data } = await driveBootstrap(period.academicYear, period.semester);
 
     if (session.role === "homeroom") {
-      const decision = homeroomAccessDecision(data, periodId(period.academicYear, period.semester), session);
+      const decision = homeroomAssignmentDecision(data, periodId(period.academicYear, period.semester), session);
       if (!decision.allowed) return Response.json({ code: decision.code, error: decision.message }, { status: 403 });
     }
 
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
     let verifiedHomeroomData;
     if (session.role === "homeroom") {
       verifiedHomeroomData = (await driveBootstrap(period.academicYear, period.semester)).data;
-      const decision = homeroomAccessDecision(verifiedHomeroomData, currentPeriodId, session);
+      const decision = homeroomAssignmentDecision(verifiedHomeroomData, currentPeriodId, session);
       if (!decision.allowed) return Response.json({ code: decision.code, error: decision.message }, { status: 403 });
     }
 

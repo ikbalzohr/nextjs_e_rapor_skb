@@ -24,6 +24,8 @@ import {
   renumberedModuleOrders,
   rewriteObjectiveCode,
 } from "../app/erapor/module-utils.ts";
+import { parsePastedGrid, parseScoreCell, planPaste } from "../app/erapor/grade-grid-utils.ts";
+import { homeroomCanGradeStudent } from "../app/erapor/homeroom-utils.ts";
 
 const checks = [];
 function check(name, ok, detail = "") {
@@ -518,6 +520,68 @@ check(
 check("ledger_average_filled_only", eq(ledgerAverage([80, null, 90, null]), 85), `avg=${ledgerAverage([80, null, 90, null])}`);
 check("ledger_average_empty_null", eq(ledgerAverage([null, null]), null), `avg=${ledgerAverage([null, null])}`);
 check("ledger_average_one_decimal", eq(ledgerAverage([80, 81, 82]), 81), `avg=${ledgerAverage([80, 81, 82])}`);
+
+
+// --- Hak input nilai wali kelas: semua mapel, hanya rombel binaan ---
+const waliKelasRows = [
+  { periode_id: "PER-2526-1", ptk_id: "PTK-006", rombel_id: "ROM-005", aktif: true },
+  { periode_id: "PER-2526-1", ptk_id: "PTK-006", rombel_id: "ROM-006", aktif: true },
+  { periode_id: "PER-2526-1", ptk_id: "PTK-010", rombel_id: "ROM-007", aktif: true },
+  { periode_id: "PER-2627-1", ptk_id: "PTK-006", rombel_id: "ROM-005", aktif: false },
+];
+check(
+  "homeroom_grade_own_rombel",
+  homeroomCanGradeStudent(waliKelasRows, "PTK-006", "PER-2526-1", { periode_id: "PER-2526-1", rombel_id: "ROM-006" }),
+  "peserta rombel binaan boleh dinilai wali kelasnya",
+);
+check(
+  "homeroom_grade_other_rombel_rejected",
+  !homeroomCanGradeStudent(waliKelasRows, "PTK-006", "PER-2526-1", { periode_id: "PER-2526-1", rombel_id: "ROM-007" }),
+  "peserta rombel wali kelas lain ditolak",
+);
+check(
+  "homeroom_grade_unassigned_rejected",
+  !homeroomCanGradeStudent(waliKelasRows, "PTK-006", "PER-2526-1", { periode_id: "PER-2526-1", rombel_id: "" }),
+  "peserta tanpa rombel ditolak",
+);
+check(
+  "homeroom_grade_inactive_assignment_rejected",
+  !homeroomCanGradeStudent(waliKelasRows, "PTK-006", "PER-2627-1", { periode_id: "PER-2627-1", rombel_id: "ROM-005" }),
+  "penugasan tidak aktif pada periode sesi ditolak",
+);
+check(
+  "homeroom_grade_other_period_rejected",
+  !homeroomCanGradeStudent(waliKelasRows, "PTK-006", "PER-2526-1", { periode_id: "PER-2627-1", rombel_id: "ROM-005" }),
+  "peserta periode lain ditolak",
+);
+
+// --- Tabel massal: parsing sel dan tempel blok Excel ---
+check("grid_cell_empty", parseScoreCell("  ").kind === "empty", "sel kosong tidak mengubah nilai");
+check("grid_cell_integer", eq(parseScoreCell("85").value, 85), "nilai bulat");
+check("grid_cell_decimal_comma", eq(parseScoreCell("85,5").value, 85.5), "desimal koma Excel Indonesia");
+check("grid_cell_zero", eq(parseScoreCell("0").value, 0), "nol berarti belum dinilai");
+check("grid_cell_over_100_invalid", parseScoreCell("150").kind === "invalid", "di atas 100 tidak valid");
+check("grid_cell_text_invalid", parseScoreCell("delapan").kind === "invalid", "teks tidak valid");
+check("grid_cell_negative_invalid", parseScoreCell("-5").kind === "invalid", "negatif tidak valid");
+const pasted = parsePastedGrid("85\t78\t\r\n90\t\t66\r\n");
+check(
+  "grid_paste_parse_tsv",
+  eq(pasted.length, 2) && eq(pasted[0].join("|"), "85|78|") && eq(pasted[1].join("|"), "90||66"),
+  JSON.stringify(pasted),
+);
+const pastePlan = planPaste(pasted, 0, 1, 2, 3);
+check(
+  "grid_paste_plan_skips_empty_and_outside",
+  eq(pastePlan.applied.length, 3) && eq(pastePlan.skippedOutside, 1)
+    && eq(pastePlan.applied[0].column, 1) && eq(pastePlan.applied[2].raw, "90"),
+  JSON.stringify(pastePlan),
+);
+const pasteOverflowRows = planPaste(parsePastedGrid("80\n81\n82"), 1, 0, 2, 2);
+check(
+  "grid_paste_overflow_rows_counted",
+  eq(pasteOverflowRows.applied.length, 1) && eq(pasteOverflowRows.skippedOutside, 2),
+  JSON.stringify(pasteOverflowRows),
+);
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

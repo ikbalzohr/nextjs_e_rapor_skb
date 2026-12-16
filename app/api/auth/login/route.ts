@@ -6,11 +6,6 @@ import {
   verifyStaffPassword,
 } from "../../../../db/auth";
 import { booleanValue, driveList, numericId, periodId, text, type SheetRow } from "../../../../db/database";
-import {
-  HOMEROOM_ACCESS_LOCKED_CODE,
-  HOMEROOM_ACCESS_LOCKED_MESSAGE,
-  isHomeroomAccessOpen,
-} from "../../../../db/homeroom-access";
 import { isSupportedPeriod } from "../../../../db/periods";
 
 const roleLabels: Record<AppRole, string> = {
@@ -81,13 +76,8 @@ export async function POST(request: Request) {
         : `Akun ini tidak memiliki tugas sebagai ${roleLabels[role]} pada periode tersebut.` }, { status: 403 });
     }
 
-    const identity = { nip: text(user.nip), name: text(user.nama_lengkap) };
-    if (role === "homeroom" && !isHomeroomAccessOpen(identity, periodStaff)) {
-      return Response.json({
-        code: HOMEROOM_ACCESS_LOCKED_CODE,
-        error: HOMEROOM_ACCESS_LOCKED_MESSAGE,
-      }, { status: 403 });
-    }
+    // Wali Kelas tidak lagi memakai kunci akses: penugasan WALI_KELAS
+    // aktif pada periode yang dipilih sudah cukup untuk login.
 
     const sessionUser = {
       userId: numericId(ptkId),

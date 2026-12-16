@@ -45,7 +45,6 @@ export type BootstrapAction =
   | "asas"
   | "settings"
   | "staffPeriod"
-  | "homeroomAccess"
   | "homeroom"
   | "teachingAssignment"
   | "studentElectives"
@@ -91,7 +90,6 @@ export type BootstrapBody = {
   userId?: number;
   assignmentId?: number;
   isActive?: boolean;
-  homeroomAccessOpen?: boolean;
   reportLocked?: boolean;
   reportLockNote?: string;
   staff?: { id?: number; name: string; nip?: string; birthYear?: string; position: string; role: AppRole; username?: string };

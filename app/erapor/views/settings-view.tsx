@@ -8,7 +8,6 @@ import {
   ChevronUp,
   CircleAlert,
   GraduationCap,
-  LockKeyhole,
   PencilLine,
   RefreshCw,
   ShieldCheck,
@@ -16,7 +15,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { StaffRecord } from "../../components/staff-master-table";
-import { Badge, Button, Card, EmptyState } from "../../components/ui/primitives";
+import { Badge, Button, Card } from "../../components/ui/primitives";
 import { Field, TextInput } from "../../components/ui/controls";
 import { Notice, PageHeader, Stack } from "../../components/ui/surfaces";
 import type { AssignmentRecord, MasterTab, SchoolSettingsRecord } from "../types";
@@ -34,7 +33,6 @@ type Props = {
   onSave: () => void | Promise<void>;
   onSettingsChange: (field: keyof SchoolSettingsRecord, value: string | number) => void;
   onEditStaff: (item: StaffRecord) => void;
-  onHomeroomAccessChange: (item: StaffRecord, open: boolean) => void | Promise<void>;
   onOpenMasterTab: (tab: MasterTab) => void;
 };
 
@@ -49,7 +47,6 @@ export default function SettingsView({
   onSave,
   onSettingsChange,
   onEditStaff,
-  onHomeroomAccessChange,
   onOpenMasterTab,
 }: Props) {
   const [openAccessRole, setOpenAccessRole] = useState<AccessRole | null>(null);
@@ -81,7 +78,7 @@ export default function SettingsView({
     {
       key: "homeroom",
       role: "Wali Kelas",
-      desc: "Akses rekap, kehadiran, catatan, dan rapor mengikuti penugasan wali kelas.",
+      desc: "Akses input nilai rombel, rekap, kehadiran, catatan, dan rapor mengikuti penugasan wali kelas.",
       count: homeroomStaff.length,
       icon: Users,
     },
@@ -152,48 +149,37 @@ export default function SettingsView({
     }
 
     return (
-      <div className="mt-3 rounded-2xl border border-app-border bg-app-surface-muted/35 p-3">
-        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[11.5px] leading-5 text-app-muted">
-            Penugasan Wali Kelas ditetapkan pada rombel. Setelah ditugaskan, akses login Wali Kelas dapat dibuka atau dikunci di bawah ini.
-          </p>
-          <Button size="sm" variant="ghost" onClick={() => onOpenMasterTab("Rombel")}>
+      <div className="mt-3 rounded-2xl border border-app-border bg-app-surface-muted/35 p-4">
+        <div className="flex items-start gap-3">
+          <Users size={18} className="mt-0.5 shrink-0 text-app-blue" />
+          <div className="min-w-0 flex-1">
+            <strong className="block text-[12.5px] font-semibold text-app-ink">Akses Wali Kelas mengikuti penugasan rombel</strong>
+            <p className="mt-1 text-[11.5px] leading-5 text-app-muted">
+              PTK yang ditugaskan sebagai wali kelas pada periode ini dapat langsung login sebagai Wali Kelas, tanpa perlu dibuka aksesnya. Wali kelas dapat menginput nilai semua mata pelajaran untuk peserta didik rombel binaannya. Tambah atau ganti penugasan wali kelas melalui Data Master - Rombel.
+            </p>
+            {!homeroomStaff.length ? (
+              <p className="mt-2 text-[11.5px] leading-5 text-app-muted">Belum ada penugasan Wali Kelas pada periode ini.</p>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {homeroomStaff.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-2 rounded-xl border border-app-border bg-white px-3 py-3 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <strong className="block truncate text-[12.5px] font-semibold text-app-ink">{item.name}</strong>
+                      <span className="mt-1 block text-[11px] text-app-muted">{item.position || "Wali Kelas"}</span>
+                    </div>
+                    <Badge variant="success">Wali kelas</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <Button size="sm" variant="primary" onClick={() => onOpenMasterTab("Rombel")}>
             Kelola wali kelas
           </Button>
         </div>
-
-        {!homeroomStaff.length ? (
-          <EmptyState
-            title="Belum ada penugasan Wali Kelas"
-            description="Tetapkan wali kelas pada Data Master - Rombel sebelum membuka akses."
-            className="bg-white"
-          />
-        ) : (
-          <div className="space-y-2">
-            {homeroomStaff.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col gap-3 rounded-xl border border-app-border bg-white px-3 py-3 sm:flex-row sm:items-center"
-              >
-                <div className="min-w-0 flex-1">
-                  <strong className="block truncate text-[12.5px] font-semibold text-app-ink">{item.name}</strong>
-                  <span className="mt-1 block text-[11px] text-app-muted">{item.position || "Wali Kelas"}</span>
-                </div>
-                <Badge variant={item.homeroomAccessOpen ? "success" : "warning"}>
-                  {item.homeroomAccessOpen ? "Akses dibuka" : "Akses dikunci"}
-                </Badge>
-                <Button
-                  size="sm"
-                  variant={item.homeroomAccessOpen ? "secondary" : "primary"}
-                  onClick={() => void onHomeroomAccessChange(item, !item.homeroomAccessOpen)}
-                >
-                  <LockKeyhole size={15} />
-                  {item.homeroomAccessOpen ? "Kunci akses" : "Buka akses"}
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     );
   };

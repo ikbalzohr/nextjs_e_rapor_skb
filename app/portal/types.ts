@@ -5,7 +5,6 @@ export type SignedInUser = { id: number; username: string; name: string; email: 
 // dashboard. Teacher / homeroom selalu membawa satu periode.
 export type SessionState = { user: SignedInUser; period: Period | null };
 export type LoginAccount = { username: string; name: string; credentialReady: boolean };
-export type LockedHomeroomNotice = { name: string };
 export type PasswordChangeNotice = { name: string; roleLabel: string; period: Period | null };
 export type PeriodOption = Period & { periodId: string; label: string; isActive?: boolean };
 

@@ -8,7 +8,6 @@ import {
   type DriveBootstrapData,
   type SheetRow,
 } from "../../../db/database";
-import { isHomeroomAccessOpen } from "../../../db/homeroom-access";
 
 export type Program = "Paket A" | "Paket B" | "Paket C";
 export type Gender = "L" | "P";
@@ -141,7 +140,6 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
       role: text(periodRow.peran) as AppRole,
       isActive: booleanValue(periodRow.aktif) && booleanValue(row.aktif_global),
       isHomeroom: homeroomStaffIds.has(text(row.ptk_id)),
-      homeroomAccessOpen: isHomeroomAccessOpen({ nip: text(row.nip), name: text(row.nama_lengkap) }, periodRow),
       mustChangePassword: role === "admin" ? mustChangePasswordForStaff(row) : false,
     };
   }).filter(Boolean);

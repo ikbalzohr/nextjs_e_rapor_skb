@@ -1,6 +1,6 @@
 import { getAuthSession } from "../../../../db/auth";
 import { driveBootstrap, periodId } from "../../../../db/database";
-import { homeroomAccessDecision } from "../../../../db/homeroom-access";
+import { homeroomAssignmentDecision } from "../../../../db/homeroom-access";
 
 const roleLabels = {
   admin: "Administrator",
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     // Homeroom selalu membawa periode; bila tidak ada, sesi dianggap tidak valid.
     if (!session.academicYear || !session.semester) return Response.json({ authenticated: false }, { status: 401 });
     const { data } = await driveBootstrap(session.academicYear, session.semester);
-    const decision = homeroomAccessDecision(
+    const decision = homeroomAssignmentDecision(
       data,
       periodId(session.academicYear, session.semester),
       session,

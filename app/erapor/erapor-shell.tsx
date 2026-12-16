@@ -71,7 +71,7 @@ export default function EraporShell({
       ? true
       : currentUser.role === "teacher"
         ? ["dashboard", "curriculum", "grades"].includes(item.id)
-        : ["dashboard", "homeroom", "attendance", "ledger", "reports"].includes(item.id)),
+        : ["dashboard", "grades", "homeroom", "attendance", "ledger", "reports"].includes(item.id)),
   })).filter((section) => section.items.length > 0), [currentUser.role]);
 
   const initials = currentUser.name.split(" ").map((part) => part[0]).slice(0, 2).join("");

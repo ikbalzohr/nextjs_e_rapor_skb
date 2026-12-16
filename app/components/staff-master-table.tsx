@@ -16,7 +16,6 @@ export type StaffRecord = {
   role: "admin" | "teacher" | "homeroom";
   isActive: boolean;
   isHomeroom: boolean;
-  homeroomAccessOpen: boolean;
   mustChangePassword: boolean;
 };
 
@@ -27,7 +26,6 @@ type Props = {
   onResetPassword: (item: StaffRecord) => void;
   onDelete: (item: StaffRecord) => void;
   onStatusChange: (userId: number, isActive: boolean) => void;
-  onHomeroomAccessChange: (item: StaffRecord, open: boolean) => void;
 };
 
 export default function StaffMasterTable({
@@ -37,18 +35,17 @@ export default function StaffMasterTable({
   onResetPassword,
   onDelete,
   onStatusChange,
-  onHomeroomAccessChange,
 }: Props) {
   return (
     <TableShell>
-      <DataTable stickyLastColumn className="min-w-[1180px]">
+      <DataTable stickyLastColumn className="min-w-[1080px]">
         <thead>
           <tr>
             <th>Nama / NIP</th>
             <th>Status Sandi</th>
             <th>Jabatan / Tugas</th>
             <th>Peran Sistem</th>
-            <th>Akses Wali Kelas</th>
+            <th>Tugas Wali Kelas</th>
             <th>Status pada Periode</th>
             <th>Aksi</th>
           </tr>
@@ -71,18 +68,7 @@ export default function StaffMasterTable({
               <td>{item.position}</td>
               <td>{item.role === "admin" ? "Administrator" : item.role === "homeroom" ? "Pamong/Tutor + Wali Kelas" : "Pamong / Tutor"}</td>
               <td>
-                <div className="flex min-w-[185px] items-center gap-2">
-                  <StatusBadge status={item.isHomeroom ? (item.homeroomAccessOpen ? "Dibuka" : "Dikunci") : "Bukan wali kelas"} />
-                  <Button
-                    size="sm"
-                    variant={item.homeroomAccessOpen ? "secondary" : "ghost"}
-                    disabled={!item.isHomeroom}
-                    aria-label={`${item.homeroomAccessOpen ? "Kunci" : "Buka"} akses Wali Kelas ${item.name}`}
-                    onClick={() => onHomeroomAccessChange(item, !item.homeroomAccessOpen)}
-                  >
-                    {item.isHomeroom ? (item.homeroomAccessOpen ? "Kunci Akses" : "Buka Akses") : "Tidak ditugaskan"}
-                  </Button>
-                </div>
+                <StatusBadge status={item.isHomeroom ? "Wali kelas" : "Bukan wali kelas"} />
               </td>
               <td>
                 <SelectInput

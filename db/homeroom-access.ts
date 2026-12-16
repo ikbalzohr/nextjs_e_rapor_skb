@@ -3,29 +3,21 @@ import {
   numericId,
   text,
   type DriveBootstrapData,
-  type SheetRow,
 } from "./database";
 
-export const HOMEROOM_ACCESS_OPEN_VALUE = "homeroom_open";
-export const HOMEROOM_ACCESS_LOCKED_VALUE = "homeroom_locked";
-export const HOMEROOM_ACCESS_LOCKED_CODE = "HOMEROOM_ACCESS_LOCKED";
-export const HOMEROOM_ACCESS_LOCKED_MESSAGE =
-  "Akses Wali Kelas belum dibuka oleh Administrator. Silakan hubungi Administrator E-Rapor SKB Buol.";
+// Kunci akses Wali Kelas (paket_akses homeroom_open/homeroom_locked)
+// dihapus 2026-12-16 atas permintaan tutor: aplikasi sudah dibayar dan
+// status kunci tidak mengikuti perubahan penugasan wali kelas. Login
+// Wali Kelas kini cukup mensyaratkan akun aktif pada periode yang
+// dipilih dan penugasan WALI_KELAS aktif pada periode itu. Kolom
+// paket_akses di database dibiarkan apa adanya dan tidak lagi dibaca
+// sebagai gerbang.
 
-type HomeroomIdentity = {
-  nip?: string;
-  name?: string;
-};
-
-type HomeroomSessionIdentity = HomeroomIdentity & {
+type HomeroomSessionIdentity = {
   userId: number;
 };
 
-export function isHomeroomAccessOpen(_identity: HomeroomIdentity, periodStaff?: SheetRow) {
-  return text(periodStaff?.paket_akses).trim().toLowerCase() === HOMEROOM_ACCESS_OPEN_VALUE;
-}
-
-export function homeroomAccessDecision(
+export function homeroomAssignmentDecision(
   data: DriveBootstrapData,
   currentPeriodId: string,
   identity: HomeroomSessionIdentity,
@@ -55,15 +47,6 @@ export function homeroomAccessDecision(
       message: "Akun ini tidak memiliki tugas sebagai Wali Kelas pada periode tersebut.",
     };
   }
-  if (!isHomeroomAccessOpen({
-    nip: text(staff.nip) || identity.nip,
-    name: text(staff.nama_lengkap) || identity.name,
-  }, periodStaff)) {
-    return {
-      allowed: false,
-      code: HOMEROOM_ACCESS_LOCKED_CODE,
-      message: HOMEROOM_ACCESS_LOCKED_MESSAGE,
-    };
-  }
-  return { allowed: true, code: "HOMEROOM_ACCESS_OPEN", message: "" };
+  return { allowed: true, code: "HOMEROOM_ASSIGNED", message: "" };
 }
+

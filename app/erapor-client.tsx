@@ -25,6 +25,7 @@ import AttendanceView from "./erapor/views/attendance-view";
 import CurriculumView from "./erapor/views/curriculum-view";
 import DashboardView from "./erapor/views/dashboard-view";
 import GradesView from "./erapor/views/grades-view";
+import GradeGridView from "./erapor/views/grade-grid-view";
 import HomeroomView from "./erapor/views/homeroom-view";
 import LedgerView from "./erapor/views/ledger-view";
 import MasterView from "./erapor/views/master-view";
@@ -84,6 +85,12 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [reportRowVisibility, setReportRowVisibility] = useState<ReportRowVisibilityRecord[]>([]);
   const [visibilitySaving, setVisibilitySaving] = useState(false);
   const [ledgerRombelId, setLedgerRombelId] = useState("");
+  // Mode Input Nilai: per bab (bawaan lama) atau tabel massal satu
+  // rombel dengan tempel blok sel dari Excel.
+  const [gradesMode, setGradesMode] = useState<"bab" | "tabel">("bab");
+  const [gridRombelId, setGridRombelId] = useState("");
+  const [gridGrade, setGridGrade] = useState("");
+  const [gridSubjectCode, setGridSubjectCode] = useState("");
   // Periode kerja yang sedang ditampilkan. Untuk teacher / homeroom nilainya
   // tetap sama dengan periode sesi (terkunci). Untuk admin nilainya bisa
   // diganti lewat dropdown periode tanpa login ulang.
@@ -241,7 +248,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const allPrograms: Program[] = ["Paket A", "Paket B", "Paket C"];
   const programOptions = currentUser.role === "teacher"
     ? allPrograms.filter((item) => assignments.some((assignment) => assignment.program === item))
-    : allPrograms;
+    : currentUser.role === "homeroom"
+      ? allPrograms.filter((item) => classGroups.some((group) => group.program === item))
+      : allPrograms;
   const effectiveProgram = programOptions.includes(program) ? program : programOptions[0] ?? program;
   const phaseOptions = effectiveProgram === "Paket A" ? ["A", "B", "C"] : effectiveProgram === "Paket B" ? ["D"] : ["E", "F"];
   const effectivePhase = phaseOptions.includes(phase) ? phase : phaseOptions[0];
@@ -256,7 +265,12 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const configuredGradeOptions = gradesByPhase[effectivePhase] ?? [];
   const gradeOptions = currentUser.role === "teacher"
     ? configuredGradeOptions.filter((item) => assignments.some((assignment) => assignmentCoversGrade(assignment, effectiveProgram, item)))
-    : configuredGradeOptions;
+    : currentUser.role === "homeroom"
+      ? configuredGradeOptions.filter((item) => classGroups.some((group) =>
+          group.program === effectiveProgram
+            && (group.className === item || group.className === group.program),
+        ))
+      : configuredGradeOptions;
   const effectiveGrade = gradeOptions.includes(grade) ? grade : gradeOptions[0];
   const atpSubjectOptions = Array.from(
     new Map(
@@ -298,15 +312,26 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     jp: 0,
   }));
   const activeSubjectName = activeModule?.subject ?? subjectOptions.find((item) => item.code === effectiveSubjectCode)?.name ?? "Mata Pelajaran";
-  const canInputActiveScope = currentUser.role === "admin" || (currentUser.role === "teacher" && assignments.some((assignment) =>
+  const teacherCanInputActiveScope = assignments.some((assignment) =>
     assignment.subjectCode === effectiveSubjectCode
       && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
-  ));
+  );
+  const canManageTp = currentUser.role === "admin"
+    || (currentUser.role === "teacher" && teacherCanInputActiveScope);
+  const canInputActiveScope = canManageTp
+    || (currentUser.role === "homeroom" && classGroups.some((group) =>
+      group.program === effectiveProgram
+        && (group.className === effectiveGrade || group.className === group.program),
+    ));
+  const ownRombelIds = new Set(classGroups.map((group) => group.rombelId));
   const programStudents = students.filter(
     (student) =>
       student.program === effectiveProgram &&
       (student.className === effectiveGrade ||
-        (effectiveProgram === "Paket A" && student.className === "Paket A" && student.phase === effectivePhase)),
+        (effectiveProgram === "Paket A" && student.className === "Paket A" && student.phase === effectivePhase)) &&
+      // Wali kelas hanya menginput nilai peserta rombel binaannya;
+      // peserta belum berombel tidak tampil di Input Nilai wali kelas.
+      (currentUser.role !== "homeroom" || (student.rombelId ? ownRombelIds.has(student.rombelId) : false)),
   );
   const scoresForModule = (student: Student) =>
     activeObjectives.map((objective, index) =>
@@ -942,18 +967,6 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     showToast(ok ? "Status PTK pada periode aktif diperbarui." : "Status PTK belum berhasil disimpan.");
   };
 
-  const updateHomeroomAccess = async (item: StaffRecord, homeroomAccessOpen: boolean) => {
-    if (!item.isHomeroom) return;
-    setStaff((items) => items.map((staffItem) => staffItem.id === item.id ? { ...staffItem, homeroomAccessOpen } : staffItem));
-    const ok = await persist({ action: "homeroomAccess", userId: item.id, homeroomAccessOpen, ...loadedPeriod });
-    if (!ok) {
-      setStaff((items) => items.map((staffItem) => staffItem.id === item.id ? { ...staffItem, homeroomAccessOpen: !homeroomAccessOpen } : staffItem));
-    }
-    showToast(ok
-      ? `Akses Wali Kelas ${item.name} ${homeroomAccessOpen ? "dibuka" : "dikunci"}.`
-      : "Pengaturan akses Wali Kelas belum berhasil disimpan.");
-  };
-
   const resetStaffPassword = (item: StaffRecord) => {
     setConfirmRequest({
       title: `Reset kata sandi ${item.name}?`,
@@ -977,14 +990,14 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     showToast(ok ? "Pengampu mata pelajaran diperbarui." : "Pengampu belum berhasil disimpan.");
   };
 
-  const updateScore = (studentId: number, objective: AtpObjectiveRecord, value: number) => {
+  const updateScoreFor = (studentId: number, subjectCodeValue: string, objective: AtpObjectiveRecord, value: number) => {
     if (reportLock.locked) {
       showToast("Rapor periode ini sudah dikunci. Nilai tidak dapat diubah.");
       return;
     }
     const normalizedScore = Math.min(100, Math.max(0, value || 0));
-    const scoreKey = `${effectiveSubjectCode}:${objective.id}`;
-    const draftKey = `${studentId}:${effectiveSubjectCode}:${objective.id}`;
+    const scoreKey = `${subjectCodeValue}:${objective.id}`;
+    const draftKey = `${studentId}:${subjectCodeValue}:${objective.id}`;
     setStudents((current) =>
       current.map((student) => {
         if (student.id !== studentId) return student;
@@ -998,7 +1011,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       ...current,
       [draftKey]: {
         studentId,
-        subjectCode: effectiveSubjectCode,
+        subjectCode: subjectCodeValue,
         objectiveOrder: objective.objectiveOrder,
         tpId: objective.id,
         score: normalizedScore,
@@ -1008,19 +1021,22 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     setScoreSaveError(null);
   };
 
-  const updateAsas = (studentId: number, value: number) => {
+  const updateScore = (studentId: number, objective: AtpObjectiveRecord, value: number) =>
+    updateScoreFor(studentId, effectiveSubjectCode, objective, value);
+
+  const updateAsasFor = (studentId: number, subjectCodeValue: string, value: number) => {
     if (reportLock.locked) {
       showToast("Rapor periode ini sudah dikunci. Nilai tidak dapat diubah.");
       return;
     }
     const normalizedAsas = Math.min(100, Math.max(0, value || 0));
-    const asasKey = `${studentId}:${effectiveSubjectCode}`;
+    const asasKey = `${studentId}:${subjectCodeValue}`;
     setStudents((current) =>
       current.map((student) => {
         if (student.id !== studentId) return student;
         return {
           ...student,
-          asasMap: { ...(student.asasMap ?? {}), [effectiveSubjectCode]: normalizedAsas },
+          asasMap: { ...(student.asasMap ?? {}), [subjectCodeValue]: normalizedAsas },
         };
       }),
     );
@@ -1028,6 +1044,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     setScoreSaveStatus("dirty");
     setScoreSaveError(null);
   };
+
+  const updateAsas = (studentId: number, value: number) =>
+    updateAsasFor(studentId, effectiveSubjectCode, value);
 
   const saveScores = async (): Promise<boolean> => {
     if (reportLock.locked) {
@@ -1226,7 +1245,6 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       onDelete={removeMasterRecord}
       onResetStaffPassword={resetStaffPassword}
       onStaffStatusChange={updateStaffStatus}
-      onHomeroomAccessChange={updateHomeroomAccess}
       onHomeroomChange={updateHomeroom}
       onTeachingAssignmentChange={updateTeachingAssignment}
       onSetActivePeriod={setActivePeriod}
@@ -1260,7 +1278,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       subjectOptions={subjectOptions}
       semesterLabel={semesterLabel}
       moduleOptions={moduleOptions}
-      canManageTp={canInputActiveScope}
+      canManageTp={canManageTp}
       onAddObjective={openNewObjective}
       onEditObjective={openEditObjective}
       onDeleteObjective={removeObjective}
@@ -1304,7 +1322,137 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     />
   );
 
+
+  // --- Tabel input nilai massal satu rombel (tempel dari Excel) ---
+  // Daftar rombel mengikuti payload per peran: admin semua rombel,
+  // wali kelas rombel binaannya, guru rombel dalam lingkup penugasannya.
+  const gridGroups = classGroups
+    .filter((group) => group.isActive)
+    .sort((a, b) => a.program.localeCompare(b.program)
+      || a.className.localeCompare(b.className)
+      || a.code.localeCompare(b.code));
+  const effectiveGridGroup = gridGroups.find((group) => group.rombelId === gridRombelId)
+    ?? gridGroups.find((group) => students.some((student) => student.rombelId === group.rombelId))
+    ?? gridGroups[0];
+  const gridGradeOptions = effectiveGridGroup
+    ? Array.from(new Set(
+        students
+          .filter((student) => student.rombelId === effectiveGridGroup.rombelId)
+          .map((student) => student.className)
+          .filter((className) => className && className !== effectiveGridGroup.program),
+      )).sort()
+    : [];
+  const effectiveGridGrade = gridGradeOptions.includes(gridGrade)
+    ? gridGrade
+    : gridGradeOptions[0]
+      ?? (effectiveGridGroup && effectiveGridGroup.className !== effectiveGridGroup.program
+        ? effectiveGridGroup.className
+        : "");
+  const phaseForGrade = (gradeValue: string) =>
+    Object.entries(gradesByPhase).find(([, grades]) => grades.includes(gradeValue))?.[0] ?? "";
+  const gridPhase = phaseForGrade(effectiveGridGrade);
+  const gridSubjectOptions = Array.from(
+    new Map(
+      atpModules
+        .filter((item) => item.phase === gridPhase && item.grade === effectiveGridGrade && item.semester === semesterLabel)
+        .filter((item) => currentUser.role !== "teacher" || assignments.some((assignment) =>
+          assignment.subjectCode === item.subjectCode
+            && effectiveGridGroup
+            && assignmentCoversGrade(assignment, effectiveGridGroup.program, effectiveGridGrade),
+        ))
+        .map((item) => [item.subjectCode, { code: item.subjectCode, name: item.subject }]),
+    ).values(),
+  );
+  const effectiveGridSubjectCode = gridSubjectOptions.some((item) => item.code === gridSubjectCode)
+    ? gridSubjectCode
+    : gridSubjectOptions[0]?.code ?? "";
+  const gridObjectives = atpModules
+    .filter((item) =>
+      item.phase === gridPhase
+      && item.grade === effectiveGridGrade
+      && item.subjectCode === effectiveGridSubjectCode
+      && item.semester === semesterLabel)
+    .sort((a, b) => a.moduleOrder - b.moduleOrder || a.moduleId.localeCompare(b.moduleId))
+    .flatMap((module) => [...module.objectives]
+      .sort((a, b) => a.objectiveOrder - b.objectiveOrder)
+      .map((objective) => ({ ...objective, moduleOrder: module.moduleOrder, moduleTitle: module.moduleTitle })));
+  const gridStudents = effectiveGridGroup
+    ? students
+        .filter((student) => student.rombelId === effectiveGridGroup.rombelId
+          && student.className === effectiveGridGrade)
+        .sort((a, b) => a.name.localeCompare(b.name, "id-ID"))
+    : [];
+  const canInputGrid = Boolean(effectiveGridGroup && effectiveGridSubjectCode) && (
+    currentUser.role === "admin"
+    || currentUser.role === "homeroom"
+    || (currentUser.role === "teacher" && assignments.some((assignment) =>
+      assignment.subjectCode === effectiveGridSubjectCode
+        && effectiveGridGroup
+        && assignmentCoversGrade(assignment, effectiveGridGroup.program, effectiveGridGrade),
+    ))
+  );
+
   const renderGrades = () => (
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Mode input nilai">
+        {([
+          { id: "bab" as const, label: "Per Bab / Unit ATP" },
+          { id: "tabel" as const, label: "Tabel Massal Satu Rombel" },
+        ]).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={gradesMode === tab.id}
+            onClick={() => setGradesMode(tab.id)}
+            className={gradesMode === tab.id
+              ? "rounded-full bg-app-navy px-4 py-2 text-[12.5px] font-semibold text-white"
+              : "rounded-full border border-app-border bg-white px-4 py-2 text-[12.5px] font-semibold text-app-muted hover:text-app-ink"}
+          >
+            {tab.label}
+          </button>
+        ))}
+        <span className="text-[11.5px] text-app-muted">
+          {gradesMode === "tabel"
+            ? "Tempel blok nilai dari Excel untuk satu rombel dan satu mata pelajaran."
+            : "Input nilai per bab seperti sebelumnya."}
+        </span>
+      </div>
+      {gradesMode === "tabel" ? (
+        <GradeGridView
+          groups={gridGroups.map((group) => ({ rombelId: group.rombelId, label: groupLabel(group) }))}
+          selectedRombelId={effectiveGridGroup?.rombelId ?? ""}
+          onRombelChange={(rombelId) => { setGridRombelId(rombelId); setGridGrade(""); setGridSubjectCode(""); }}
+          gradeOptions={gridGradeOptions.length ? gridGradeOptions : [effectiveGridGrade].filter(Boolean)}
+          selectedGrade={effectiveGridGrade}
+          onGradeChange={(value) => { setGridGrade(value); setGridSubjectCode(""); }}
+          subjectOptions={gridSubjectOptions}
+          selectedSubjectCode={effectiveGridSubjectCode}
+          onSubjectChange={setGridSubjectCode}
+          semesterLabel={semesterLabel}
+          subjectName={gridSubjectOptions.find((item) => item.code === effectiveGridSubjectCode)?.name ?? "Mata Pelajaran"}
+          students={gridStudents}
+          objectives={gridObjectives}
+          scoreFor={(student, objective) => student.scoreMap?.[`${effectiveGridSubjectCode}:${objective.id}`] ?? 0}
+          asasFor={(student) => student.asasMap?.[effectiveGridSubjectCode] ?? 0}
+          pendingScoreKeys={new Set(Object.keys(pendingScores))}
+          pendingAsasKeys={new Set(Object.keys(pendingAsas))}
+          pendingScoreCount={pendingScoreCount}
+          savingScores={savingScores}
+          scoreSaveStatus={scoreSaveStatus}
+          scoreSaveError={scoreSaveError}
+          reportLocked={reportLock.locked}
+          canInput={canInputGrid}
+          scopeNote={currentUser.role === "homeroom"
+            ? "Wali kelas dapat menginput semua mata pelajaran untuk peserta didik rombel binaannya, termasuk periode tahun ajaran sebelumnya yang dipilih saat login."
+            : currentUser.role === "teacher"
+              ? "Guru pengampu hanya dapat menyimpan nilai mata pelajaran penugasannya."
+              : "Administrator dapat menginput nilai rombel mana pun pada periode kerja."}
+          onScoreChange={(studentId, objective, value) => updateScoreFor(studentId, effectiveGridSubjectCode, objective, value)}
+          onAsasChange={(studentId, value) => updateAsasFor(studentId, effectiveGridSubjectCode, value)}
+          onSaveScores={saveScores}
+        />
+      ) : (
     <GradesView
       pendingScoreCount={pendingScoreCount}
       savingScores={savingScores}
@@ -1339,6 +1487,8 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       onAsasChange={updateAsas}
       onSaveScores={saveScores}
     />
+      )}
+    </div>
   );
 
   const renderHomeroom = () => (
@@ -1794,7 +1944,6 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           role: item.role,
         },
       })}
-      onHomeroomAccessChange={updateHomeroomAccess}
       onOpenMasterTab={(tab) => {
         setMasterTab(tab);
         setSearch("");

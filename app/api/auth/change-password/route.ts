@@ -6,7 +6,7 @@ import {
   INITIAL_STAFF_PASSWORD,
 } from "../../../../db/auth";
 import { driveBootstrap, driveList, driveUpsert, numericId, periodId, text } from "../../../../db/database";
-import { homeroomAccessDecision } from "../../../../db/homeroom-access";
+import { homeroomAssignmentDecision } from "../../../../db/homeroom-access";
 
 const roleLabels = {
   admin: "Administrator",
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     if (pending.role === "homeroom") {
       if (!pending.academicYear || !pending.semester) return Response.json({ error: "Sesi penggantian kata sandi telah berakhir. Silakan login kembali." }, { status: 401 });
       const { data } = await driveBootstrap(pending.academicYear, pending.semester);
-      const decision = homeroomAccessDecision(
+      const decision = homeroomAssignmentDecision(
         data,
         periodId(pending.academicYear, pending.semester),
         pending,

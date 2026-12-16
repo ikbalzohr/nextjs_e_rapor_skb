@@ -3,7 +3,6 @@
 import { BookOpenCheck, GraduationCap, ShieldCheck, UserRoundCheck } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import EraporClient from "./erapor-client";
-import LockedHomeroomModal from "./portal/locked-homeroom-modal";
 import LoginStep from "./portal/login-step";
 import PasswordChangeModal from "./portal/password-change-modal";
 import PeriodStep from "./portal/period-step";
@@ -13,7 +12,6 @@ import {
   ROLE_LABELS,
   type AppRole,
   type LoginAccount,
-  type LockedHomeroomNotice,
   type PasswordChangeNotice,
   type Period,
   type PeriodOption,
@@ -24,7 +22,7 @@ import {
 const roleOptions = [
   { id: "admin" as const, label: "Administrator", detail: "Kelola seluruh data master dan pengaturan", icon: ShieldCheck },
   { id: "teacher" as const, label: "Pamong / Tutor", detail: "Isi nilai mapel sesuai penugasan", icon: BookOpenCheck },
-  { id: "homeroom" as const, label: "Wali Kelas", detail: "Rekap, catatan, kehadiran dan rapor", icon: UserRoundCheck },
+  { id: "homeroom" as const, label: "Wali Kelas", detail: "Input nilai rombel, rekap, catatan, kehadiran dan rapor", icon: UserRoundCheck },
 ];
 
 function preferredPeriod(periods: PeriodOption[]): Period | null {
@@ -56,7 +54,6 @@ export default function PortalClient() {
   const [checking, setChecking] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [lockedHomeroomNotice, setLockedHomeroomNotice] = useState<LockedHomeroomNotice | null>(null);
   const [passwordChangeNotice, setPasswordChangeNotice] = useState<PasswordChangeNotice | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -166,12 +163,6 @@ export default function PortalClient() {
         roleLabel?: string;
       };
       if (!response.ok) {
-        if (payload.code === "HOMEROOM_ACCESS_LOCKED") {
-          setLockedHomeroomNotice({
-            name: accounts.find((account) => account.username === username)?.name ?? "Akun wali kelas",
-          });
-          return;
-        }
         throw new Error(payload.error ?? "Login belum berhasil.");
       }
       if (payload.mustChangePassword) {
@@ -253,7 +244,6 @@ export default function PortalClient() {
     setRole(nextRole);
     setUsername("");
     setPassword("");
-    setLockedHomeroomNotice(null);
     // Teacher / wali kelas wajib memilih periode; admin langsung login.
     if (nextRole !== "admin") setStep("period");
   };
@@ -388,12 +378,6 @@ export default function PortalClient() {
           />
         )}
       </section>
-
-      <LockedHomeroomModal
-        notice={lockedHomeroomNotice}
-        onClose={() => setLockedHomeroomNotice(null)}
-        onUseTeacherAccess={() => changeRole("teacher")}
-      />
 
       <PasswordChangeModal
         notice={passwordChangeNotice}
