@@ -5,6 +5,12 @@
   text,
   type DriveOperation,
 } from "../../../../db/database";
+import {
+  isValidProgramClass,
+  normalizeReligion,
+  phaseForClass,
+  validateStudentScope,
+} from "../../../erapor/student-utils";
 import { extracurricularOperations, rowId, runOperations, upsertStudentOperations } from "../bootstrap-shared";
 import type { BootstrapBody, BootstrapServiceContext } from "../bootstrap-types";
 
@@ -145,6 +151,46 @@ export async function handleStudentAction(
       const owner = (data.PESERTA_DIDIK ?? []).find((row) => text(row.nisn).trim() === nisn);
       if (owner && (!student.id || numericId(owner.peserta_id) !== student.id)) {
         return Response.json({ error: `NISN sudah terdaftar atas nama ${text(owner.nama_lengkap)}.` }, { status: 409 });
+      }
+    }
+  }
+
+  // Validasi lingkup peserta didik pada simpan manual dan impor CSV:
+  // program + kelas harus pasangan yang sah (kelas dropdown di form,
+  // bukan ketik bebas) dan agama harus dikenal. Fase diturunkan server
+  // dari kelasnya supaya selalu konsisten. Data lama dengan kelas di
+  // luar pilihan tetap bisa diedit selama program + kelasnya tidak
+  // berubah. Kehadiran tidak divalidasi di sini agar simpan kehadiran
+  // tidak pernah terhalang data lama.
+  if (body.action === "sync" || body.action === "import") {
+    for (const student of incoming) {
+      const program = text(student.program).trim();
+      const className = text(student.className).trim().toUpperCase();
+      const existing = (data.PESERTA_DIDIK ?? []).find((row) =>
+        (student.id && numericId(row.peserta_id) === student.id)
+          || (student.nisn && text(row.nisn) === student.nisn),
+      );
+      const existingPeriod = existing
+        ? (data.PESERTA_PERIODE ?? []).find((row) => text(row.peserta_id) === text(existing.peserta_id))
+        : undefined;
+      const unchangedLegacyScope = body.action === "sync" && existingPeriod
+        && text(existingPeriod.program) === program
+        && text(existingPeriod.kelas_kelompok).trim().toUpperCase() === className;
+      if (!unchangedLegacyScope) {
+        const scopeError = validateStudentScope({ program, className, religion: student.religion });
+        if (scopeError) {
+          return Response.json({ error: scopeError }, { status: 400 });
+        }
+      } else if (student.religion !== undefined && normalizeReligion(student.religion) === null) {
+        return Response.json({ error: `Agama "${text(student.religion).trim()}" tidak dikenal. Pilihan agama: Islam, Kristen, Katolik, Hindu, Khonghucu.` }, { status: 400 });
+      }
+      student.program = program as typeof student.program;
+      student.className = className;
+      if (isValidProgramClass(program, className)) {
+        student.phase = phaseForClass(program, className);
+      }
+      if (student.religion !== undefined) {
+        student.religion = normalizeReligion(student.religion) ?? undefined;
       }
     }
   }

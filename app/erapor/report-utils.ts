@@ -1,3 +1,4 @@
+import { religionSubjectCode, religionSubjectName } from "./student-utils.ts";
 import type { Student } from "./types";
 
 export type ReportSubjectDefinition = {
@@ -35,6 +36,28 @@ export const PACKAGE_C_CHOICE_CATALOG: ReportSubjectDefinition[] = [
   reportSubject("C-SOS", "Sosiologi", "Mata Pelajaran Pilihan"),
 ];
 
+/**
+ * Nama mapel yang ditampilkan dalam konteks kelas/fase tertentu.
+ * C-SEJMIN adalah satu mapel untuk dua lingkup: di Kelas X (Fase E)
+ * namanya "Sejarah Wajib" (seperti baris rapornya), di Kelas XI/XII
+ * (Fase F) tetap "Sejarah Tingkat Lanjut" sebagai mapel pilihan. Nama
+ * mapel di database tidak diganti; yang berubah hanya tampilan pada
+ * lingkup Kelas X (Input Nilai, Bank TP, Rekap, impor Excel, dsb.).
+ * Konteks boleh berupa kelas ("X") atau fase ("E").
+ */
+export function subjectDisplayName(code: string, name: string, gradeOrPhase?: string): string {
+  if (code === "C-SEJMIN" && (gradeOrPhase === "X" || gradeOrPhase === "E")) {
+    return "Sejarah Wajib";
+  }
+  return name;
+}
+
+// Baris agama mengikuti agama peserta didik (bawaan Islam): peserta
+// Islam memakai mapel PABP, peserta Kristen/Katolik/Hindu/Khonghucu
+// memakai mapel agamanya masing-masing, sehingga rapor tidak pernah
+// menampilkan nilai agama lain. Nama baris memakai nama lengkap per
+// agama ("Pendidikan Agama Islam dan Budi Pekerti", dst.) agar sejajar
+// antaragama.
 export function curriculumForStudent(student: Student, offeredElectiveCodes: string[] = []): ReportSubjectDefinition[] {
   const prefix = student.program === "Paket A" ? "A" : student.program === "Paket B" ? "B" : "C";
   const skills = [
@@ -44,7 +67,7 @@ export function curriculumForStudent(student: Student, offeredElectiveCodes: str
 
   if (student.program === "Paket A") {
     const core = [
-      reportSubject("A-PABP", "Pendidikan Agama dan Budi Pekerti"),
+      reportSubject(religionSubjectCode(student.program, student.religion), religionSubjectName(student.religion)),
       reportSubject("A-PP", "Pendidikan Pancasila"),
       reportSubject("A-BIND", "Bahasa Indonesia"),
       reportSubject("A-MTK", "Matematika"),
@@ -60,7 +83,7 @@ export function curriculumForStudent(student: Student, offeredElectiveCodes: str
 
   if (student.program === "Paket B") {
     return [
-      reportSubject("B-PABP", "Pendidikan Agama dan Budi Pekerti"),
+      reportSubject(religionSubjectCode(student.program, student.religion), religionSubjectName(student.religion)),
       reportSubject("B-PP", "Pendidikan Pancasila"),
       reportSubject("B-BIND", "Bahasa Indonesia"),
       reportSubject("B-MTK", "Matematika"),
@@ -76,7 +99,7 @@ export function curriculumForStudent(student: Student, offeredElectiveCodes: str
 
   if (student.phase === "E") {
     return [
-      reportSubject("C-PABP", "Pendidikan Agama dan Budi Pekerti"),
+      reportSubject(religionSubjectCode(student.program, student.religion), religionSubjectName(student.religion)),
       reportSubject("C-PPKN", "Pendidikan Pancasila"),
       reportSubject("C-BIND", "Bahasa Indonesia"),
       reportSubject("C-MTKW", "Matematika"),
@@ -108,7 +131,7 @@ export function curriculumForStudent(student: Student, offeredElectiveCodes: str
     : PACKAGE_C_CHOICE_CATALOG.filter((item) =>
         offeredElectiveCodes.includes(item.code));
   return [
-    reportSubject("C-PABP", "Pendidikan Agama dan Budi Pekerti"),
+    reportSubject(religionSubjectCode(student.program, student.religion), religionSubjectName(student.religion)),
     reportSubject("C-PPKN", "Pendidikan Pancasila"),
     reportSubject("C-BIND", "Bahasa Indonesia"),
     reportSubject("C-MTKW", "Matematika"),
@@ -193,7 +216,14 @@ export function ledgerAverage(scores: Array<number | null>): number | null {
 // Kata tunggal yang panjang diberi tanda hubung lunak (\u00AD) supaya
 // hanya terpenggal dengan tanda hubung bila kolomnya memang sempit.
 const LEDGER_SHORT_LABELS: Record<string, string> = {
-  PABP: "Agama",
+  // Kolom agama ledger terpisah per agama yang ada di rombel (peserta
+  // agama lain mendapat "-"), konsisten dengan panel atur tampil yang
+  // bekerja per kode baris. Rombel satu agama tetap satu kolom.
+  PABP: "Agama Islam",
+  PAKR: "Agama Kristen",
+  PAKT: "Agama Katolik",
+  PAHI: "Agama Hindu",
+  PAKH: "Agama Khong\u00ADhucu",
   PP: "Panca\u00ADsila",
   PPKN: "Panca\u00ADsila",
   BIND: "B. Indo\u00ADnesia",

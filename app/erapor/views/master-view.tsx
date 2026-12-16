@@ -18,6 +18,7 @@ import { Badge, Button, Card, EmptyState, cn } from "../../components/ui/primiti
 import { SearchInput, SelectInput } from "../../components/ui/controls";
 import { Notice, PageHeader, Stack } from "../../components/ui/surfaces";
 import { DataTable, TableShell, Toolbar } from "../../components/ui/table";
+import { subjectDisplayName } from "../report-utils";
 import { ProgramPill, StatusBadge } from "../status-ui";
 import type {
   AssignmentRecord,
@@ -112,9 +113,9 @@ export default function MasterView({
 
   const downloadStudentTemplate = () => {
     const lines = [
-      "NISN,Nama,Program,Kelas,Jenis Kelamin",
-      "3191234567,Fajrin,Paket A,VI,L",
-      "3191234568,Nurlin,Paket A,VI,P",
+      "NISN,Nama,Program,Kelas,Jenis Kelamin,Agama",
+      "3191234567,Fajrin,Paket A,VI,L,Islam",
+      "3191234568,Nurlin,Paket A,VI,P,Kristen",
     ];
     const blob = new Blob([`${lines.join("\n")}\n`], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -223,7 +224,7 @@ export default function MasterView({
           filteredStudents.length ? (
             <TableShell>
               <DataTable stickyLastColumn>
-                <thead><tr><th>Nama / NISN</th><th>Program</th><th>Kelas</th><th>Fase</th><th>JK</th><th>Status</th><th>Aksi</th></tr></thead>
+                <thead><tr><th>Nama / NISN</th><th>Program</th><th>Kelas</th><th>Fase</th><th>JK</th><th>Agama</th><th>Status</th><th>Aksi</th></tr></thead>
                 <tbody>
                   {filteredStudents.map((student) => (
                     <tr key={student.id}>
@@ -232,10 +233,11 @@ export default function MasterView({
                       <td>{student.className}</td>
                       <td><Badge variant="blue">Fase {student.phase}</Badge></td>
                       <td>{student.gender}</td>
+                      <td>{student.religion || "Islam"}</td>
                       <td><StatusBadge status={student.status} /></td>
                       <td>
                         <div className="flex items-center gap-1">
-                          <Button size="icon" variant="ghost" aria-label={`Edit ${student.name}`} onClick={() => onEdit("student", { id: student.id, nisn: student.nisn, name: student.name, program: student.program, className: student.className, phase: student.phase, gender: student.gender, status: student.status, sick: student.sick, permit: student.permit, absent: student.absent, note: student.note, extracurricularText: (student.extracurricular ?? []).map((activity) => activity.name).join(", "), cocurricularDescription: student.cocurricularDescription ?? "" })}><PencilLine size={16} /></Button>
+                          <Button size="icon" variant="ghost" aria-label={`Edit ${student.name}`} onClick={() => onEdit("student", { id: student.id, nisn: student.nisn, name: student.name, program: student.program, className: student.className, phase: student.phase, gender: student.gender, religion: student.religion || "Islam", status: student.status, sick: student.sick, permit: student.permit, absent: student.absent, note: student.note, extracurricularText: (student.extracurricular ?? []).map((activity) => activity.name).join(", "), cocurricularDescription: student.cocurricularDescription ?? "" })}><PencilLine size={16} /></Button>
                           <Button size="icon" variant="danger" aria-label={`Hapus ${student.name}`} onClick={() => void onDelete("student", student.id, student.name)}><Trash2 size={15} /></Button>
                         </div>
                       </td>
@@ -297,7 +299,7 @@ export default function MasterView({
                   {filteredSubjects.map((item) => (
                     <tr key={item.id}>
                       <td><strong>{item.code}</strong></td>
-                      <td><strong>{item.name}</strong></td>
+                      <td><strong>{item.name}</strong>{item.code === "C-SEJMIN" ? <small className="mt-1 block text-[11px] text-app-muted">Kelas X tampil sebagai Sejarah Wajib</small> : null}</td>
                       <td><ProgramPill program={item.program} /></td>
                       <td><Badge variant="blue">Fase {item.phase}</Badge></td>
                       <td>{item.groupName}</td>
@@ -326,7 +328,7 @@ export default function MasterView({
                             {staff.filter((person) => person.isActive || person.id === item.teacherId).map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
                           </SelectInput>
                         </td>
-                        <td>{item.subject}</td>
+                        <td>{subjectDisplayName(item.subjectCode, item.subject, item.className)}</td>
                         <td><ProgramPill program={item.program} /></td>
                         <td>{item.className}</td>
                         <td>{item.academicYear} - S{item.semester}</td>
@@ -371,7 +373,7 @@ export default function MasterView({
       {masterTab === "Peserta Didik" ? (
         <Notice icon={<FileSpreadsheet size={20} />} title={`Format impor peserta didik untuk ${academicYear} - Semester ${semester}`}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span>Kolom: NISN, Nama, Program, Kelas, Jenis Kelamin. Pemisah koma atau titik koma didukung.</span>
+            <span>Kolom: NISN, Nama, Program, Kelas, Jenis Kelamin, Agama (opsional; kosong berarti Islam). Kelas memakai angka Romawi sesuai program. Pemisah koma atau titik koma didukung.</span>
             <Button size="sm" variant="ghost" onClick={downloadStudentTemplate}><Download size={16} /> Unduh template</Button>
           </div>
         </Notice>

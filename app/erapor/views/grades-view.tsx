@@ -43,6 +43,9 @@ type Props = {
   currentUserRole: AppRole;
   canInputActiveScope: boolean;
   reportLocked: boolean;
+  // Keterangan lingkup tambahan, mis. daftar peserta disaring mengikuti
+  // agama pada mata pelajaran agama.
+  scopeNote?: string;
   activeObjectives: AtpObjectiveRecord[];
   scoresForModule: (student: Student) => number[];
   asasForStudent: (student: Student) => number;
@@ -78,6 +81,7 @@ export default function GradesView({
   currentUserRole,
   canInputActiveScope,
   reportLocked,
+  scopeNote,
   activeObjectives,
   scoresForModule,
   asasForStudent,
@@ -218,12 +222,17 @@ export default function GradesView({
 
         {canInputActiveScope && programStudents.length ? (
           <TableShell>
-            <DataTable className="min-w-[940px]">
+            {/* Lebar minimum tabel mengikuti jumlah TP: kotak input nilai
+                dipertahankan besar (kolom TP/ASAS min. 104px) dan tabel
+                bergeser horizontal bila TP dalam satu bab banyak, alih-alih
+                kotak mengecil sampai tidak nyaman diisi (keluhan tutor
+                2026-12-16). */}
+            <DataTable style={{ minWidth: `${300 + (activeObjectives.length + 1) * 104 + 220}px` }}>
               <thead>
                 <tr>
                   <th>Warga belajar</th>
-                  {activeObjectives.map((objective) => <th key={objective.id}>{objective.code}</th>)}
-                  <th>ASAS</th>
+                  {activeObjectives.map((objective) => <th key={objective.id} className="min-w-[104px]">{objective.code}</th>)}
+                  <th className="min-w-[104px]">ASAS</th>
                   <th>Nilai akhir</th>
                   <th>Status</th>
                 </tr>
@@ -250,7 +259,7 @@ export default function GradesView({
                           <td key={objective.id}>
                             <TextInput
                               aria-label={`Nilai ${objective.code} ${student.name}`}
-                              className={cn("w-[70px] text-center font-semibold", score > 0 && score < SCORE_MASTERY_THRESHOLD && "border-app-danger/45 text-app-danger")}
+                              className={cn("w-[76px] min-w-[76px] text-center font-semibold", score > 0 && score < SCORE_MASTERY_THRESHOLD && "border-app-danger/45 text-app-danger")}
                               type="number"
                               min="0"
                               max="100"
@@ -265,7 +274,7 @@ export default function GradesView({
                       <td>
                         <TextInput
                           aria-label={`Nilai ASAS ${student.name}`}
-                          className="w-[70px] text-center font-semibold"
+                          className="w-[76px] min-w-[76px] text-center font-semibold"
                           type="number"
                           min="0"
                           max="100"
@@ -305,7 +314,7 @@ export default function GradesView({
 
         <div className="flex items-start gap-2 border-t border-app-border px-5 py-4 text-[11.5px] leading-5 text-app-muted md:px-6">
           <CircleAlert size={16} className="mt-0.5 shrink-0" />
-          Isi 0 untuk TP yang belum dinilai atau tidak diajarkan. Nilai 0 tidak dihitung dalam nilai akhir maupun rata-rata kelas. Nilai ASAS ikut menghitung nilai akhir mata pelajaran pada rapor dan menentukan paragraf ASAS pada deskripsi capaian.
+          Isi 0 untuk TP yang belum dinilai atau tidak diajarkan. Nilai 0 tidak dihitung dalam nilai akhir maupun rata-rata kelas. Nilai ASAS ikut menghitung nilai akhir mata pelajaran pada rapor dan menentukan paragraf ASAS pada deskripsi capaian.{scopeNote ? ` ${scopeNote}` : ""}
         </div>
       </Card>
 

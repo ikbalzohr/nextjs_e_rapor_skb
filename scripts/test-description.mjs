@@ -17,7 +17,17 @@ import {
   ledgerAverage,
   ledgerColumnsForStudents,
   ledgerShortLabel,
+  subjectDisplayName,
 } from "../app/erapor/report-utils.ts";
+import {
+  isValidClassGroupScope,
+  normalizeReligion,
+  phaseForClass,
+  phaseForClassGroup,
+  religionForSubjectCode,
+  religionSubjectCode,
+  validateStudentScope,
+} from "../app/erapor/student-utils.ts";
 import { suggestNextPeriod, validateNewPeriod } from "../app/erapor/period-utils.ts";
 import {
   nextModuleOrder,
@@ -242,7 +252,7 @@ check("fase_f_sejmin_name_unchanged", faseFSejminRow?.name === "Sejarah Tingkat 
 // berantakan (keluhan tutor 2026-12-16), jadi semua kepala kolom
 // disingkat; keterangan singkatan hanya memuat yang berbeda dari nama
 // lengkap.
-check("ledger_label_pabp", eq(ledgerShortLabel({ code: "B-PABP", name: "Pendidikan Agama dan Budi Pekerti" }), "Agama"));
+check("ledger_label_pabp", eq(ledgerShortLabel({ code: "B-PABP", name: "Pendidikan Agama Islam dan Budi Pekerti" }), "Agama Islam"));
 check("ledger_label_pjok", eq(ledgerShortLabel({ code: "C-PJOK", name: "Pendidikan Jasmani, Olahraga dan Kesehatan" }), "PJOK"));
 check("ledger_label_ipae", eq(ledgerShortLabel({ code: "C-IPAE", name: "Ilmu Pengetahuan Alam (Biologi, Kimia, Fisika)" }), "IPA"));
 check("ledger_label_ipse", eq(ledgerShortLabel({ code: "C-IPSE", name: "Ilmu Pengetahuan Sosial (Ekonomi, Geografi, Sosiologi)" }), "IPS"));
@@ -251,14 +261,14 @@ check("ledger_label_sejarah_tk_lanjut", eq(ledgerShortLabel({ code: "C-SEJMIN", 
 check("ledger_label_bindl", eq(ledgerShortLabel({ code: "C-BINDL", name: "Bahasa Indonesia Tingkat Lanjut" }).replace(/\u00AD/g, ""), "B. Indonesia Tk. Lanjut"));
 check("ledger_label_fallback", eq(ledgerShortLabel({ code: "C-XYZ", name: "Bahasa Sunda Tingkat Lanjut" }), "B. Sunda Tk. Lanjut"));
 const ledgerLegend = ledgerAbbreviationLegend([
-  { code: "B-PABP", name: "Pendidikan Agama dan Budi Pekerti" },
+  { code: "B-PABP", name: "Pendidikan Agama Islam dan Budi Pekerti" },
   { code: "B-BIND", name: "Bahasa Indonesia" },
   { code: "B-MTK", name: "Matematika" },
   { code: "B-PJOK", name: "Pendidikan Jasmani, Olahraga dan Kesehatan" },
 ]);
 check(
   "ledger_legend",
-  ledgerLegend.includes("Agama = Pendidikan Agama dan Budi Pekerti")
+  ledgerLegend.includes("Agama Islam = Pendidikan Agama Islam dan Budi Pekerti")
     && ledgerLegend.includes("PJOK = Pendidikan Jasmani, Olahraga dan Kesehatan")
     && !ledgerLegend.includes("Matematika ="),
   ledgerLegend,
@@ -617,6 +627,46 @@ check(
 );
 const noHeaderPlan = planExcelImport([["a", "b"]], importStudents, ["TP 1.1"]);
 check("import_plan_no_header", !noHeaderPlan.headerFound && eq(noHeaderPlan.cells.length, 0), "tanpa kepala NISN tidak ada sel");
+
+// Agama peserta didik (2026-12-16): baris agama rapor mengikuti agama
+// peserta, bawaan Islam; nama Sejarah Wajib berlaku di lingkup Kelas X;
+// kelas peserta adalah pilihan per program dengan fase turunan.
+const islamRow = curriculumForStudent({ program: "Paket C", phase: "E", className: "X", religion: "Islam" })[0];
+check("agama_islam_row", islamRow.code === "C-PABP" && islamRow.name === "Pendidikan Agama Islam dan Budi Pekerti", JSON.stringify(islamRow));
+const kristenRow = curriculumForStudent({ program: "Paket B", phase: "D", className: "VIII", religion: "Kristen" })[0];
+check("agama_kristen_row", kristenRow.code === "B-PAKR" && kristenRow.name === "Pendidikan Agama Kristen dan Budi Pekerti", JSON.stringify(kristenRow));
+const khonghucuRow = curriculumForStudent({ program: "Paket A", phase: "B", className: "III", religion: "Khonghucu" })[0];
+check("agama_khonghucu_row", khonghucuRow.code === "A-PAKH" && khonghucuRow.name === "Pendidikan Agama Khonghucu dan Budi Pekerti", JSON.stringify(khonghucuRow));
+const defaultReligionRow = curriculumForStudent({ program: "Paket C", phase: "F", className: "XI", electiveSubjectCodes: [] })[0];
+check("agama_default_islam", defaultReligionRow.code === "C-PABP", JSON.stringify(defaultReligionRow));
+check("agama_normalize", normalizeReligion(" katolik ") === "Katolik" && normalizeReligion("") === "Islam" && normalizeReligion("Buddha") === null);
+check("agama_subject_code", religionSubjectCode("Paket B", "Hindu") === "B-PAHI" && religionForSubjectCode("C-PAKT") === "Katolik" && religionForSubjectCode("C-BIND") === null);
+check("ledger_label_agama_kristen", eq(ledgerShortLabel({ code: "C-PAKR", name: "Pendidikan Agama Kristen dan Budi Pekerti" }), "Agama Kristen"));
+const mixedReligionColumns = ledgerColumnsForStudents([
+  curriculumForStudent({ program: "Paket C", phase: "E", className: "X", religion: "Islam" }),
+  curriculumForStudent({ program: "Paket C", phase: "E", className: "X", religion: "Kristen" }),
+]);
+check(
+  "ledger_mixed_religion_columns",
+  mixedReligionColumns.filter((column) => column.code === "C-PABP" || column.code === "C-PAKR").length === 2,
+  mixedReligionColumns.map((column) => column.code).join(","),
+);
+check("sejarah_wajib_kelas_x", subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "X") === "Sejarah Wajib"
+  && subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "E") === "Sejarah Wajib");
+check("sejarah_tk_lanjut_kelas_xi", subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "XI") === "Sejarah Tingkat Lanjut"
+  && subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "F") === "Sejarah Tingkat Lanjut"
+  && subjectDisplayName("C-BIND", "Bahasa Indonesia", "X") === "Bahasa Indonesia");
+check("kelas_valid_per_program", validateStudentScope({ program: "Paket B", className: "VIII", religion: "Islam" }) === null
+  && validateStudentScope({ program: "Paket C", className: "XII" }) === null);
+check("kelas_invalid_rejected", validateStudentScope({ program: "Paket B", className: "X" }) !== null
+  && validateStudentScope({ program: "Paket A", className: "VII" }) !== null
+  && validateStudentScope({ program: "Paket C", className: "10" }) !== null);
+check("agama_invalid_rejected", validateStudentScope({ program: "Paket C", className: "X", religion: "Buddha" }) !== null);
+check("fase_turunan_kelas", phaseForClass("Paket A", "II") === "A" && phaseForClass("Paket A", "VI") === "C"
+  && phaseForClass("Paket B", "IX") === "D" && phaseForClass("Paket C", "X") === "E"
+  && phaseForClass("Paket C", "XII") === "F" && phaseForClass("Paket B", "X") === "");
+check("rombel_gabungan_valid", isValidClassGroupScope("Paket A", "Paket A") && phaseForClassGroup("Paket A", "Paket A") === "A-C"
+  && isValidClassGroupScope("Paket C", "XI") && !isValidClassGroupScope("Paket B", "X"));
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

@@ -11,6 +11,9 @@ export type IncomingStudent = {
   rombelId?: string;
   phase: string;
   gender: Gender;
+  // Agama peserta didik (opsional: tidak dikirim berarti tidak diubah,
+  // peserta baru mendapat bawaan Islam).
+  religion?: string;
   status: StudentStatus;
   sick?: number;
   permit?: number;

@@ -71,6 +71,11 @@ export function upsertStudentOperations(student: IncomingStudent, data: DriveBoo
         nisn: student.nisn,
         nama_lengkap: student.name,
         jenis_kelamin: student.gender,
+        // Agama hanya berubah bila dikirim eksplisit (form Data Master /
+        // impor CSV berkolom agama); simpan kehadiran dan payload lama
+        // tanpa agama tidak menimpa agama tersimpan. Peserta baru tanpa
+        // agama mendapat bawaan Islam.
+        agama: student.religion || text(existing?.agama) || "Islam",
         sumber_data: text(existing?.sumber_data) || "E-RAPOR",
         aktif_global: true,
         diubah_pada: now,

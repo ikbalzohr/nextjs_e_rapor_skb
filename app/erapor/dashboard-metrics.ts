@@ -1,5 +1,5 @@
 ﻿import { assignmentCoversGrade, normalizedScope } from "./assignment-utils";
-import { curriculumForStudent, type ReportSubjectDefinition } from "./report-utils";
+import { curriculumForStudent, subjectDisplayName, type ReportSubjectDefinition } from "./report-utils";
 import type { AssignmentRecord, AtpModuleRecord, Program, Student } from "./types";
 
 type StudentReportAnalysis = {
@@ -308,7 +308,7 @@ export function buildAssignmentProgressMetrics(
     return {
       id: assignment.id,
       teacher: assignment.teacher,
-      subject: assignment.subject,
+      subject: subjectDisplayName(assignment.subjectCode, assignment.subject, assignment.className),
       subjectCode: assignment.subjectCode,
       program: assignment.program,
       className: assignment.className,

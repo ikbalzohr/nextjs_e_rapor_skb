@@ -4,6 +4,13 @@ import { Check, X } from "lucide-react";
 import { DialogFrame } from "./ui/dialog";
 import { Button, Card } from "./ui/primitives";
 import { Field, SelectInput, TextArea, TextInput } from "./ui/controls";
+import {
+  RELIGIONS,
+  classesForProgram,
+  phaseForClass,
+  phaseForClassGroup,
+} from "../erapor/student-utils";
+import { subjectDisplayName } from "../erapor/report-utils";
 import type { StaffRecord } from "./staff-master-table";
 
 export type MasterEditorKind = "student" | "staff" | "classGroup" | "subject" | "assignment";
@@ -45,7 +52,6 @@ export default function MasterEditorModal({
   saving,
   staff,
   subjects,
-  classGroups,
   onClose,
   onFieldChange,
   onSave,
@@ -56,13 +62,36 @@ export default function MasterEditorModal({
   const value = (field: string) => String(data[field] ?? "");
   const title = `${data.id ? "Edit" : "Tambah"} ${editor.kind === "student" ? "Peserta Didik" : editor.kind === "staff" ? "Pamong / Tutor" : editor.kind === "classGroup" ? "Rombel" : editor.kind === "subject" ? "Mata Pelajaran" : "Penugasan"}`;
   const selectedAssignmentSubject = subjects.find((item) => item.id === Number(data.subjectId));
-  const assignmentClasses = Array.from(
-    new Set(
-      classGroups
-        .filter((item) => !selectedAssignmentSubject || item.program === selectedAssignmentSubject.program)
-        .map((item) => item.className),
-    ),
-  );
+  // Kelas penugasan adalah pilihan, bukan ketik bebas: kelas program
+  // mapelnya ditambah gabungan program (penugasan satu program penuh).
+  // Nilai tersimpan di luar pilihan tetap ditampilkan agar data lama
+  // tidak hilang diam-diam saat diedit.
+  const assignmentProgram = selectedAssignmentSubject?.program ?? "";
+  const assignmentClassOptions = assignmentProgram
+    ? [...classesForProgram(assignmentProgram), assignmentProgram]
+    : [];
+  const assignmentClassValue = value("className");
+  const assignmentClasses = !assignmentClassValue || assignmentClassOptions.includes(assignmentClassValue)
+    ? assignmentClassOptions
+    : [...assignmentClassOptions, assignmentClassValue];
+  // Kelas peserta didik mengikuti program (dropdown, bukan string bebas);
+  // fase mengikuti kelasnya secara otomatis.
+  const studentProgram = value("program");
+  const studentClassOptions = classesForProgram(studentProgram);
+  const studentClassValue = value("className");
+  const studentClassChoices = !studentClassValue || studentClassOptions.includes(studentClassValue)
+    ? studentClassOptions
+    : [...studentClassOptions, studentClassValue];
+  const studentPhase = phaseForClass(studentProgram, studentClassValue) || value("phase");
+  // Tingkat rombel: kelas programnya atau gabungan program; fase
+  // mengikuti tingkatnya secara otomatis.
+  const groupProgram = value("program");
+  const groupClassOptions = [...classesForProgram(groupProgram), groupProgram].filter(Boolean);
+  const groupClassValue = value("className");
+  const groupClassChoices = !groupClassValue || groupClassOptions.includes(groupClassValue)
+    ? groupClassOptions
+    : [...groupClassOptions, groupClassValue];
+  const groupPhase = phaseForClassGroup(groupProgram, groupClassValue) || value("phase");
   // Fase mata pelajaran mengikuti program: Paket A fase A-C, Paket B fase D,
   // Paket C fase E, F, atau E-F. Nilai tersimpan di luar opsi (data lama)
   // tetap ditampilkan sebagai pilihan agar tidak hilang diam-diam saat edit.
@@ -96,10 +125,23 @@ export default function MasterEditorModal({
             <>
               <Field label="NISN"><TextInput value={value("nisn")} onChange={(event) => onFieldChange("nisn", event.target.value)} /></Field>
               <Field label="Nama lengkap"><TextInput value={value("name")} onChange={(event) => onFieldChange("name", event.target.value)} /></Field>
-              <Field label="Program"><SelectInput value={value("program")} onChange={(event) => onFieldChange("program", event.target.value)}><option>Paket A</option><option>Paket B</option><option>Paket C</option></SelectInput></Field>
-              <Field label="Kelas / kelompok"><TextInput value={value("className")} onChange={(event) => onFieldChange("className", event.target.value)} placeholder="Contoh: VIII" /></Field>
-              <Field label="Fase"><SelectInput value={value("phase")} onChange={(event) => onFieldChange("phase", event.target.value)}>{["A", "B", "C", "D", "E", "F"].map((item) => <option key={item}>{item}</option>)}</SelectInput></Field>
+              <Field label="Program"><SelectInput value={value("program")} onChange={(event) => {
+                const program = event.target.value;
+                onFieldChange("program", program);
+                const options = classesForProgram(program);
+                const nextClass = options.includes(studentClassValue) ? studentClassValue : options[0];
+                onFieldChange("className", nextClass);
+                onFieldChange("phase", phaseForClass(program, nextClass));
+              }}><option>Paket A</option><option>Paket B</option><option>Paket C</option></SelectInput></Field>
+              <Field label="Kelas"><SelectInput value={studentClassValue} onChange={(event) => {
+                onFieldChange("className", event.target.value);
+                const phase = phaseForClass(studentProgram, event.target.value);
+                if (phase) onFieldChange("phase", phase);
+              }}>{studentClassChoices.map((item) => <option key={item} value={item}>Kelas {item}</option>)}</SelectInput></Field>
+              <Field label="Fase (mengikuti kelas)"><SelectInput value={studentPhase} disabled><option value={studentPhase}>Fase {studentPhase}</option></SelectInput></Field>
+              <Field label="Agama"><SelectInput value={value("religion") || "Islam"} onChange={(event) => onFieldChange("religion", event.target.value)}>{RELIGIONS.map((item) => <option key={item}>{item}</option>)}</SelectInput></Field>
               <Field label="Jenis kelamin"><SelectInput value={value("gender")} onChange={(event) => onFieldChange("gender", event.target.value)}><option value="L">Laki-laki</option><option value="P">Perempuan</option></SelectInput></Field>
+              <div className="text-[11.5px] leading-5 text-app-muted">Agama menentukan mata pelajaran agama pada rapor peserta didik. Bawaan Islam; ubah hanya untuk peserta didik non-Muslim.</div>
               <Field label="Status"><SelectInput value={value("status")} onChange={(event) => onFieldChange("status", event.target.value)}><option>Aktif</option><option>Perlu dilengkapi</option></SelectInput></Field>
               <Field label="Ekstrakurikuler"><TextInput value={value("extracurricularText")} onChange={(event) => onFieldChange("extracurricularText", event.target.value)} placeholder="Contoh: Pramuka, Sepak Bola" /></Field>
               <div className="text-[11.5px] leading-5 text-app-muted">Pisahkan beberapa kegiatan dengan koma. Kegiatan tampil pada bagian C rapor.</div>
@@ -121,9 +163,20 @@ export default function MasterEditorModal({
           {editor.kind === "classGroup" ? (
             <>
               <Field label="Kode rombel"><TextInput value={value("code")} onChange={(event) => onFieldChange("code", event.target.value.toUpperCase())} placeholder="Contoh: PB-VIII" /></Field>
-              <Field label="Program"><SelectInput value={value("program")} onChange={(event) => onFieldChange("program", event.target.value)}><option>Paket A</option><option>Paket B</option><option>Paket C</option></SelectInput></Field>
-              <Field label="Tingkat / kelompok"><TextInput value={value("className")} onChange={(event) => onFieldChange("className", event.target.value)} placeholder="Contoh: VIII" /></Field>
-              <Field label="Fase"><TextInput value={value("phase")} onChange={(event) => onFieldChange("phase", event.target.value)} placeholder="Contoh: D" /></Field>
+              <Field label="Program"><SelectInput value={value("program")} onChange={(event) => {
+                const program = event.target.value;
+                onFieldChange("program", program);
+                const options = [...classesForProgram(program), program];
+                const nextClass = options.includes(groupClassValue) ? groupClassValue : options[0];
+                onFieldChange("className", nextClass);
+                onFieldChange("phase", phaseForClassGroup(program, nextClass));
+              }}><option>Paket A</option><option>Paket B</option><option>Paket C</option></SelectInput></Field>
+              <Field label="Tingkat / kelompok"><SelectInput value={groupClassValue} onChange={(event) => {
+                onFieldChange("className", event.target.value);
+                const phase = phaseForClassGroup(groupProgram, event.target.value);
+                if (phase) onFieldChange("phase", phase);
+              }}>{groupClassChoices.map((item) => <option key={item} value={item}>{item === groupProgram ? `${item} (gabungan)` : `Kelas ${item}`}</option>)}</SelectInput></Field>
+              <Field label="Fase (mengikuti tingkat)"><SelectInput value={groupPhase} disabled><option value={groupPhase}>Fase {groupPhase}</option></SelectInput></Field>
               <Field label="Status periode"><SelectInput value={data.isActive === false ? "false" : "true"} onChange={(event) => onFieldChange("isActive", event.target.value === "true")}><option value="true">Aktif</option><option value="false">Tidak aktif</option></SelectInput></Field>
             </>
           ) : null}
@@ -159,15 +212,17 @@ export default function MasterEditorModal({
                   const id = Number(event.target.value);
                   onFieldChange("subjectId", id);
                   const nextSubject = subjects.find((item) => item.id === id);
-                  const nextClass = classGroups.find((item) => item.program === nextSubject?.program)?.className;
-                  if (nextClass) onFieldChange("className", nextClass);
+                  const options = nextSubject ? [...classesForProgram(nextSubject.program), nextSubject.program] : [];
+                  if (options.length && !options.includes(assignmentClassValue)) {
+                    onFieldChange("className", options[0]);
+                  }
                 }}>
-                  {subjects.filter((item) => item.isActive).map((item) => <option value={item.id} key={item.id}>{item.code} - {item.name}</option>)}
+                  {subjects.filter((item) => item.isActive).map((item) => <option value={item.id} key={item.id}>{item.code} - {subjectDisplayName(item.code, item.name, assignmentClassValue)}</option>)}
                 </SelectInput>
               </Field>
               <Field label="Kelas / kelompok" className="md:col-span-2">
-                <SelectInput value={value("className")} onChange={(event) => onFieldChange("className", event.target.value)}>
-                  {assignmentClasses.map((item) => <option key={item}>{item}</option>)}
+                <SelectInput value={assignmentClassValue} onChange={(event) => onFieldChange("className", event.target.value)}>
+                  {assignmentClasses.map((item) => <option key={item} value={item}>{item === assignmentProgram ? `${item} (gabungan)` : `Kelas ${item}`}</option>)}
                 </SelectInput>
               </Field>
             </>

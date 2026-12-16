@@ -18,6 +18,11 @@ import {
   type SheetRow,
 } from "../../../../db/database";
 import { nextModuleOrder } from "../../../erapor/module-utils";
+import {
+  classesForProgram,
+  isValidClassGroupScope,
+  phaseForClassGroup,
+} from "../../../erapor/student-utils";
 import { validateNewPeriod } from "../../../erapor/period-utils";
 import { teacherCanManageModule } from "../bootstrap-mapper";
 import { rowId, runOperations } from "../bootstrap-shared";
@@ -198,6 +203,15 @@ export async function handleAdminAction(
   }
 
   if (body.action === "upsertClassGroup" && body.classGroup) {
+    // Tingkat rombel adalah dropdown (kelas program itu atau gabungan
+    // program), bukan ketik bebas; fase diturunkan server dari tingkatnya.
+    const groupProgram = text(body.classGroup.program).trim();
+    const groupClass = text(body.classGroup.className).trim();
+    if (!isValidClassGroupScope(groupProgram, groupClass)) {
+      return Response.json({ error: `Tingkat "${groupClass || "-"}" tidak sah untuk ${groupProgram || "program ini"}. Pilihan tingkat yang benar: ${[...classesForProgram(groupProgram), `${groupProgram} (gabungan)`].join(", ")}.` }, { status: 400 });
+    }
+    body.classGroup.className = groupClass;
+    body.classGroup.phase = phaseForClassGroup(groupProgram, groupClass);
     const existingId = body.classGroup.id ? rowId(data.ROMBEL ?? [], "rombel_id", body.classGroup.id) : "";
     const numeric = existingId ? Number(existingId.replace(/\D/g, "")) : nextNumericId(data.ROMBEL ?? [], "rombel_id");
     const rombelId = existingId || entityId("ROM", numeric);
@@ -328,6 +342,14 @@ export async function handleAdminAction(
     if (!ptkIdValue || !mapelId || !subject) {
       return Response.json({ error: "PTK atau mata pelajaran penugasan tidak ditemukan." }, { status: 400 });
     }
+    // Kelas penugasan harus kelas program mapelnya atau gabungan program
+    // (penugasan satu program penuh), sama seperti dropdown di form.
+    const assignmentProgram = text(subject.program).trim();
+    const assignmentClass = text(body.assignment.className).trim();
+    if (!isValidClassGroupScope(assignmentProgram, assignmentClass)) {
+      return Response.json({ error: `Kelas penugasan "${assignmentClass || "-"}" tidak sah untuk ${assignmentProgram}. Pilihan kelas yang benar: ${[...classesForProgram(assignmentProgram), `${assignmentProgram} (gabungan)`].join(", ")}.` }, { status: 400 });
+    }
+    body.assignment.className = assignmentClass;
     await driveUpsert("PENUGASAN", {
       penugasan_id: assignmentId,
       periode_id: currentPeriodId,

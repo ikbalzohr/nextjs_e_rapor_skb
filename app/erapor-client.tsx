@@ -19,7 +19,14 @@ import {
   hiddenReportRowCodes,
   ledgerAverage,
   ledgerColumnsForStudents,
+  subjectDisplayName,
 } from "./erapor/report-utils";
+import {
+  isValidProgramClass,
+  normalizeReligion,
+  phaseForClass,
+  religionForSubjectCode,
+} from "./erapor/student-utils";
 import { defaultSettings, tpLabels } from "./erapor/static-data";
 import AttendanceView from "./erapor/views/attendance-view";
 import CurriculumView from "./erapor/views/curriculum-view";
@@ -235,6 +242,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     className: "-",
     phase: reportProgram === "Paket A" ? "A" : reportProgram === "Paket B" ? "D" : "E",
     gender: "L" as const,
+    religion: "Islam",
     status: "Perlu dilengkapi" as const,
     scores: [0, 0, 0, 0],
     sick: 0,
@@ -279,7 +287,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         .filter((item) => currentUser.role !== "teacher" || assignments.some((assignment) =>
           assignment.subjectCode === item.subjectCode && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
         ))
-        .map((item) => [item.subjectCode, { code: item.subjectCode, name: item.subject }]),
+        .map((item) => [item.subjectCode, { code: item.subjectCode, name: subjectDisplayName(item.subjectCode, item.subject, effectiveGrade) }]),
     ).values(),
   );
   const masterSubjectOptions = subjects
@@ -287,7 +295,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     .filter((item) => currentUser.role !== "teacher" || assignments.some((assignment) =>
       assignment.subjectCode === item.code && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
     ))
-    .map((item) => ({ code: item.code, name: item.name }));
+    .map((item) => ({ code: item.code, name: subjectDisplayName(item.code, item.name, effectiveGrade) }));
   const subjectOptions = atpSubjectOptions.length ? atpSubjectOptions : masterSubjectOptions;
   const effectiveSubjectCode = subjectOptions.some((item) => item.code === subjectCode)
     ? subjectCode
@@ -311,7 +319,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     description,
     jp: 0,
   }));
-  const activeSubjectName = activeModule?.subject ?? subjectOptions.find((item) => item.code === effectiveSubjectCode)?.name ?? "Mata Pelajaran";
+  const activeSubjectName = subjectDisplayName(effectiveSubjectCode, activeModule?.subject ?? subjectOptions.find((item) => item.code === effectiveSubjectCode)?.name ?? "Mata Pelajaran", effectiveGrade);
   const teacherCanInputActiveScope = assignments.some((assignment) =>
     assignment.subjectCode === effectiveSubjectCode
       && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
@@ -324,11 +332,16 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         && (group.className === effectiveGrade || group.className === group.program),
     ));
   const ownRombelIds = new Set(classGroups.map((group) => group.rombelId));
+  // Mata pelajaran agama hanya menampilkan peserta didik beragama itu:
+  // peserta agama lain tidak dipaksa mengisi nilai agama yang bukan
+  // agamanya, dan rapornya memakai mapel agamanya sendiri.
+  const activeSubjectReligion = religionForSubjectCode(effectiveSubjectCode);
   const programStudents = students.filter(
     (student) =>
       student.program === effectiveProgram &&
       (student.className === effectiveGrade ||
         (effectiveProgram === "Paket A" && student.className === "Paket A" && student.phase === effectivePhase)) &&
+      (!activeSubjectReligion || (student.religion || "Islam") === activeSubjectReligion) &&
       // Wali kelas hanya menginput nilai peserta rombel binaannya;
       // peserta belum berombel tidak tampil di Input Nilai wali kelas.
       (currentUser.role !== "homeroom" || (student.rombelId ? ownRombelIds.has(student.rombelId) : false)),
@@ -360,7 +373,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     list.map((student) => [student.id, { sick: student.sick, permit: student.permit, absent: student.absent, note: student.note }]),
   );
   const filteredStudents = students.filter((student) =>
-    `${student.name} ${student.nisn} ${student.program} ${student.className}`.toLowerCase().includes(search.toLowerCase()),
+    `${student.name} ${student.nisn} ${student.program} ${student.className} ${student.religion ?? ""}`.toLowerCase().includes(search.toLowerCase()),
   );
   const query = search.toLowerCase();
   const filteredStaff = staff.filter((item) => `${item.name} ${item.nip} ${item.position}`.toLowerCase().includes(query));
@@ -552,7 +565,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   };
 
   const openNewEditor = () => {
-    if (masterTab === "Peserta Didik") setMasterEditor({ kind: "student", data: { nisn: "", name: "", program: "Paket A", className: "I", phase: "A", gender: "L", status: "Aktif", extracurricularText: "", cocurricularDescription: "" } });
+    if (masterTab === "Peserta Didik") setMasterEditor({ kind: "student", data: { nisn: "", name: "", program: "Paket A", className: "I", phase: "A", gender: "L", religion: "Islam", status: "Aktif", extracurricularText: "", cocurricularDescription: "" } });
     if (masterTab === "Pamong/Tutor") setMasterEditor({ kind: "staff", data: { name: "", nip: "", birthYear: "", position: "Pamong / Tutor", role: "teacher" } });
     if (masterTab === "Rombel") setMasterEditor({ kind: "classGroup", data: { code: "", program: "Paket A", className: "I", phase: "A", isActive: true } });
     if (masterTab === "Mata Pelajaran") setMasterEditor({ kind: "subject", data: { code: "", name: "", program: "Paket A", phase: "A-C", groupName: "Umum", isActive: true } });
@@ -1224,27 +1237,49 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       const seenNisn = new Set<string>();
       const additions: Array<Record<string, unknown>> = [];
       let skipped = 0;
+      // Kolom keenam "Agama" opsional (format lama lima kolom tetap
+      // jalan, agama kosong berarti Islam). Kelas harus sah untuk
+      // programnya dan agama harus dikenal; satu baris keliru membatalkan
+      // seluruh impor dengan pesan yang menyebut barisnya, supaya tidak
+      // ada data setengah masuk.
+      let importError = "";
       rows.slice(1).forEach((row, index) => {
-        const [nisn = "", name = "", rawProgram = "Paket A", className = "I", gender = "L"] = row.split(separator).map((cell) => cell.trim());
+        if (importError) return;
+        const [nisn = "", name = "", rawProgram = "Paket A", rawClassName = "I", gender = "L", rawReligion = ""] = row.split(separator).map((cell) => cell.trim());
         const cleanNisn = nisn || `IMP${Date.now()}${index}`;
         if (existingNisn.has(cleanNisn) || seenNisn.has(cleanNisn)) {
           skipped += 1;
           return;
         }
-        seenNisn.add(cleanNisn);
         const normalizedProgram: Program = rawProgram.includes("C") ? "Paket C" : rawProgram.includes("B") ? "Paket B" : "Paket A";
-        const phase = normalizedProgram === "Paket C" ? (className === "X" ? "E" : "F") : normalizedProgram === "Paket B" ? "D" : ["I", "II"].includes(className) ? "A" : ["III", "IV"].includes(className) ? "B" : "C";
+        const className = rawClassName.trim().toUpperCase();
+        if (!isValidProgramClass(normalizedProgram, className)) {
+          importError = `Baris ${index + 2}: kelas "${rawClassName}" tidak sah untuk ${normalizedProgram}. Impor dibatalkan, perbaiki file lalu coba lagi.`;
+          return;
+        }
+        const religion = normalizeReligion(rawReligion);
+        if (religion === null) {
+          importError = `Baris ${index + 2}: agama "${rawReligion}" tidak dikenal. Pilihan agama: Islam, Kristen, Katolik, Hindu, Khonghucu. Impor dibatalkan, perbaiki file lalu coba lagi.`;
+          return;
+        }
+        seenNisn.add(cleanNisn);
         additions.push({
           nisn: cleanNisn,
           name: name || `Peserta Didik ${index + 1}`,
           program: normalizedProgram,
           className,
-          phase,
+          phase: phaseForClass(normalizedProgram, className),
           gender: (gender.toUpperCase() === "P" ? "P" : "L") as "P" | "L",
+          religion,
           status: "Aktif" as const,
           scores: [0, 0, 0, 0],
         });
       });
+      if (importError) {
+        showToast(importError, "danger");
+        event.target.value = "";
+        return;
+      }
       if (!additions.length) {
         showToast(skipped ? `${skipped} baris dilewati karena NISN sudah terdaftar di periode ini.` : "CSV belum memiliki baris data.");
         event.target.value = "";
@@ -1455,7 +1490,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
             && effectiveImportGroup
             && assignmentCoversGrade(assignment, effectiveImportGroup.program, effectiveImportGrade),
         ))
-        .map((item) => [item.subjectCode, { code: item.subjectCode, name: item.subject }]),
+        .map((item) => [item.subjectCode, { code: item.subjectCode, name: subjectDisplayName(item.subjectCode, item.subject, effectiveGrade) }]),
     ).values(),
   );
   const effectiveImportSubjectCode = importSubjectOptions.some((item) => item.code === importSubjectCode)
@@ -1471,10 +1506,13 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     .flatMap((module) => [...module.objectives]
       .sort((a, b) => a.objectiveOrder - b.objectiveOrder)
       .map((objective) => ({ ...objective, moduleOrder: module.moduleOrder, moduleTitle: module.moduleTitle })));
+  const importSubjectReligion = religionForSubjectCode(effectiveImportSubjectCode);
   const importStudents = effectiveImportGroup
     ? students
         .filter((student) => student.rombelId === effectiveImportGroup.rombelId
-          && student.className === effectiveImportGrade)
+          && student.className === effectiveImportGrade
+          // Format Excel mapel agama hanya memuat peserta beragama itu.
+          && (!importSubjectReligion || (student.religion || "Islam") === importSubjectReligion))
         .sort((a, b) => a.name.localeCompare(b.name, "id-ID"))
     : [];
   const canInputImport = Boolean(effectiveImportGroup && effectiveImportSubjectCode) && (
@@ -1564,6 +1602,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       currentUserRole={currentUser.role}
       canInputActiveScope={canInputActiveScope}
       reportLocked={reportLock.locked}
+      scopeNote={activeSubjectReligion
+        ? `Daftar hanya menampilkan peserta didik beragama ${activeSubjectReligion}; peserta didik agama lain mengisi nilai pada mata pelajaran agamanya masing-masing.`
+        : undefined}
       activeObjectives={activeObjectives}
       scoresForModule={scoresForModule}
       asasForStudent={(student) => student.asasMap?.[effectiveSubjectCode] ?? 0}
@@ -1726,6 +1767,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         kelas: student.className,
         fase: student.phase,
         jenisKelamin: student.gender,
+        agama: student.religion || "Islam",
         status: student.status,
         kehadiran: { sakit: student.sick, izin: student.permit, tanpaKeterangan: student.absent },
         catatanWaliKelas: student.note,

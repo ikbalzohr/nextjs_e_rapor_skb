@@ -205,6 +205,9 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
       nisn: text(row.nisn),
       name: text(row.nama_lengkap),
       gender: text(row.jenis_kelamin) as Gender,
+      // Agama peserta didik; data lama sebelum kolom agama ada (atau
+      // kosong) dianggap Islam, sesuai bawaan migrasi agama.
+      religion: text(row.agama) || "Islam",
       program: text(periodRow.program) as Program,
       className: text(periodRow.kelas_kelompok),
       rombelId: text(periodRow.rombel_id),
