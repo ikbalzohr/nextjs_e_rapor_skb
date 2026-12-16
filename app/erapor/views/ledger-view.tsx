@@ -5,6 +5,7 @@ import { Button, Card, EmptyState, cn } from "../../components/ui/primitives";
 import { Field, SelectInput } from "../../components/ui/controls";
 import { Notice, PageHeader, Stack } from "../../components/ui/surfaces";
 import { formatPrintFinalScore } from "../description";
+import { ledgerAbbreviationLegend, ledgerShortLabel } from "../report-utils";
 
 export type LedgerGroupOption = {
   rombelId: string;
@@ -40,14 +41,6 @@ type Props = {
   unassignedCount: number;
 };
 
-// Nama kolom yang ringkas untuk kepala tabel ledger; nama lengkap tetap
-// tampil sebagai keterangan saat kursor diarahkan ke kepala kolom.
-function shortColumnLabel(column: LedgerColumn) {
-  if (column.code === "C-IPAE") return "IPA";
-  if (column.code === "C-IPSE") return "IPS";
-  return column.name;
-}
-
 function formatAverage(value: number | null) {
   if (value === null) return "-";
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
@@ -67,6 +60,21 @@ export default function LedgerView({
   hiddenCount,
   unassignedCount,
 }: Props) {
+  // Lebar kolom dikunci (table-layout: fixed di globals.css) supaya kolom
+  // mapel berbagi rata sisa lebar dan tidak terdesak kolom Nama/NISN,
+  // berapa pun jumlah mapelnya. No 3%, Nama 16%, NISN 9% (cukup untuk
+  // 10 digit tanpa terpotong), Rata-rata 6%, sisanya dibagi rata mapel.
+  // Ledger padat (>14 mapel, mis. Fase F banyak pilihan) mengecilkan
+  // kolom tetap dan huruf kepala kolom agar mapel kebagian ruang lebih.
+  const dense = columns.length > 14;
+  const fixedWidths = dense
+    ? { no: "2.5%", name: "13%", nisn: "8%", average: "5%", subjects: 71.5 }
+    : { no: "3%", name: "16%", nisn: "9%", average: "6%", subjects: 66 };
+  const subjectColumnWidth = columns.length
+    ? `${fixedWidths.subjects / columns.length}%`
+    : undefined;
+  const abbreviationLegend = ledgerAbbreviationLegend(columns);
+
   const classAverages = columns.map((_, columnIndex) => {
     const filled = rows
       .map((row) => row.scores[columnIndex])
@@ -133,18 +141,27 @@ export default function LedgerView({
               </p>
             </header>
             <div className="ledger-table-wrap">
-              <table className="ledger-table">
+              <table className={cn("ledger-table", dense && "ledger-table-dense")}>
+                <colgroup>
+                  <col style={{ width: fixedWidths.no }} />
+                  <col style={{ width: fixedWidths.name }} />
+                  <col style={{ width: fixedWidths.nisn }} />
+                  {columns.map((column) => (
+                    <col key={column.code} style={{ width: subjectColumnWidth }} />
+                  ))}
+                  <col style={{ width: fixedWidths.average }} />
+                </colgroup>
                 <thead>
                   <tr>
-                    <th className="ledger-col-no">No.</th>
+                    <th>No.</th>
                     <th className="ledger-col-name">Nama Peserta Didik</th>
-                    <th className="ledger-col-nisn">NISN</th>
+                    <th>NISN</th>
                     {columns.map((column) => (
                       <th key={column.code} title={`${column.name} (${column.groupName})`}>
-                        {shortColumnLabel(column)}
+                        {ledgerShortLabel(column)}
                       </th>
                     ))}
-                    <th className="ledger-col-average">Rata-rata</th>
+                    <th>Rata-rata</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -152,7 +169,7 @@ export default function LedgerView({
                     <tr key={row.studentId}>
                       <td>{index + 1}</td>
                       <td className="ledger-student-name">{row.name}</td>
-                      <td>{row.nisn}</td>
+                      <td className="ledger-nisn">{row.nisn}</td>
                       {row.scores.map((score, columnIndex) => (
                         <td key={columns[columnIndex].code} className={cn(score === null && "ledger-empty-cell")}>
                           {formatPrintFinalScore(score)}
@@ -184,6 +201,7 @@ export default function LedgerView({
             </div>
             <p className="ledger-footnote">
               Nilai akhir adalah rata-rata nilai TP yang dinilai ditambah ASAS sebagai komponen ke-7, dibulatkan seperti cetakan rapor. Tanda “-” berarti belum ada nilai atau mata pelajaran pilihan itu tidak diambil peserta didik.
+              {abbreviationLegend ? ` ${abbreviationLegend}` : ""}
             </p>
           </article>
         </div>

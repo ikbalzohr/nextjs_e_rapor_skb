@@ -13,8 +13,10 @@ import {
   curriculumForStudent,
   filterVisibleReportRows,
   hiddenReportRowCodes,
+  ledgerAbbreviationLegend,
   ledgerAverage,
   ledgerColumnsForStudents,
+  ledgerShortLabel,
 } from "../app/erapor/report-utils.ts";
 import { suggestNextPeriod, validateNewPeriod } from "../app/erapor/period-utils.ts";
 import {
@@ -198,13 +200,22 @@ check("format_score_decimal", eq(formatFinalScore(80.4), "80.4"), formatFinalSco
 check("format_score_null", eq(formatFinalScore(null), "-"), formatFinalScore(null));
 
 
-// Rapor Fase E: Sejarah Tingkat Lanjut tampil sebagai baris mapel sendiri;
-// baris IPS gabungan tetap 3 komponen (EKO, GEO, SOS).
+// Rapor Fase E: Kelas X hanya ada Sejarah Wajib (permintaan tutor
+// 2026-12-16) — barisnya memakai kode mapel C-SEJMIN yang sama supaya
+// nilai yang sudah terinput tetap tampil, namanya "Sejarah Wajib" dan
+// kelompoknya Mata Pelajaran Wajib. Baris IPS gabungan tetap 3 komponen
+// (EKO, GEO, SOS). Di Fase F mapel yang sama tetap Sejarah Tingkat
+// Lanjut sebagai pilihan (dicek di bawah).
 const faseE = curriculumForStudent({ program: "Paket C", phase: "E" });
 const sejminRow = faseE.find((row) => row.code === "C-SEJMIN");
 check("fase_e_sejmin_row", Boolean(sejminRow), JSON.stringify(sejminRow));
-check("fase_e_sejmin_name", sejminRow?.name === "Sejarah Tingkat Lanjut", String(sejminRow?.name));
-check("fase_e_sejmin_group", sejminRow?.groupName === "Mata Pelajaran Pilihan", String(sejminRow?.groupName));
+check("fase_e_sejmin_name", sejminRow?.name === "Sejarah Wajib", String(sejminRow?.name));
+check("fase_e_sejmin_group", sejminRow?.groupName === "Mata Pelajaran Wajib", String(sejminRow?.groupName));
+check(
+  "fase_e_no_pilihan_rows",
+  !faseE.some((row) => row.groupName === "Mata Pelajaran Pilihan"),
+  JSON.stringify(faseE.map((row) => `${row.code}:${row.groupName}`)),
+);
 const ipseRow = faseE.find((row) => row.code === "C-IPSE");
 check("fase_e_ipse_sources", eq(JSON.stringify(ipseRow?.sourceCodes), JSON.stringify(["C-EKO", "C-GEO", "C-SOS"])), JSON.stringify(ipseRow?.sourceCodes));
 const ipaeRow = faseE.find((row) => row.code === "C-IPAE");
@@ -222,6 +233,34 @@ const faseFChosen = curriculumForStudent({ program: "Paket C", phase: "F", elect
 check("fase_f_chosen_wins", eq(JSON.stringify(faseFChosen.filter((row) => row.groupName === "Mata Pelajaran Pilihan").map((row) => row.code)), JSON.stringify(["C-BIO", "C-EKO", "C-GEO", "C-SOS"])), JSON.stringify(faseFChosen.map((row) => row.code)));
 const faseFNoOffered = curriculumForStudent({ program: "Paket C", phase: "F", electiveSubjectCodes: [] });
 check("fase_f_no_offered_no_electives", !faseFNoOffered.some((row) => row.groupName === "Mata Pelajaran Pilihan"), JSON.stringify(faseFNoOffered.map((row) => row.code)));
+const faseFSejminRow = faseFNoChoice.find((row) => row.code === "C-SEJMIN");
+check("fase_f_sejmin_name_unchanged", faseFSejminRow?.name === "Sejarah Tingkat Lanjut" && faseFSejminRow?.groupName === "Mata Pelajaran Pilihan", JSON.stringify(faseFSejminRow));
+
+// Kepala kolom ledger ringkas: nama mapel lengkap membuat cetakan ledger
+// berantakan (keluhan tutor 2026-12-16), jadi semua kepala kolom
+// disingkat; keterangan singkatan hanya memuat yang berbeda dari nama
+// lengkap.
+check("ledger_label_pabp", eq(ledgerShortLabel({ code: "B-PABP", name: "Pendidikan Agama dan Budi Pekerti" }), "Agama"));
+check("ledger_label_pjok", eq(ledgerShortLabel({ code: "C-PJOK", name: "Pendidikan Jasmani, Olahraga dan Kesehatan" }), "PJOK"));
+check("ledger_label_ipae", eq(ledgerShortLabel({ code: "C-IPAE", name: "Ilmu Pengetahuan Alam (Biologi, Kimia, Fisika)" }), "IPA"));
+check("ledger_label_ipse", eq(ledgerShortLabel({ code: "C-IPSE", name: "Ilmu Pengetahuan Sosial (Ekonomi, Geografi, Sosiologi)" }), "IPS"));
+check("ledger_label_sejarah_wajib", eq(ledgerShortLabel({ code: "C-SEJMIN", name: "Sejarah Wajib" }).replace(/\u00AD/g, ""), "Sejarah Wajib"));
+check("ledger_label_sejarah_tk_lanjut", eq(ledgerShortLabel({ code: "C-SEJMIN", name: "Sejarah Tingkat Lanjut" }).replace(/\u00AD/g, ""), "Sejarah Tk. Lanjut"));
+check("ledger_label_bindl", eq(ledgerShortLabel({ code: "C-BINDL", name: "Bahasa Indonesia Tingkat Lanjut" }).replace(/\u00AD/g, ""), "B. Indonesia Tk. Lanjut"));
+check("ledger_label_fallback", eq(ledgerShortLabel({ code: "C-XYZ", name: "Bahasa Sunda Tingkat Lanjut" }), "B. Sunda Tk. Lanjut"));
+const ledgerLegend = ledgerAbbreviationLegend([
+  { code: "B-PABP", name: "Pendidikan Agama dan Budi Pekerti" },
+  { code: "B-BIND", name: "Bahasa Indonesia" },
+  { code: "B-MTK", name: "Matematika" },
+  { code: "B-PJOK", name: "Pendidikan Jasmani, Olahraga dan Kesehatan" },
+]);
+check(
+  "ledger_legend",
+  ledgerLegend.includes("Agama = Pendidikan Agama dan Budi Pekerti")
+    && ledgerLegend.includes("PJOK = Pendidikan Jasmani, Olahraga dan Kesehatan")
+    && !ledgerLegend.includes("Matematika ="),
+  ledgerLegend,
+);
 
 // Nilai akhir untuk CETAK (PDF): bilangan bulat (Math.round); layar dan
 // logika deskripsi tidak berubah (lihat formatFinalScore di atas).

@@ -199,13 +199,17 @@ button:disabled {
 .ledger-header p { margin: 0; font-size: 11px; letter-spacing: .04em; }
 .ledger-header h2 { margin: 2px 0; font-size: 16px; letter-spacing: .08em; }
 .ledger-table-wrap { overflow-x: auto; }
-.ledger-table { width: 100%; border-collapse: collapse; font-size: 11px; line-height: 1.35; }
-.ledger-table th, .ledger-table td { padding: 4px 5px; border: 1px solid #333; text-align: center; vertical-align: middle; }
-.ledger-table th { background: #eef3f5; font-size: 10px; }
-.ledger-table .ledger-col-no { width: 30px; }
-.ledger-table .ledger-col-name { min-width: 170px; text-align: left; }
-.ledger-table .ledger-col-nisn { min-width: 86px; }
-.ledger-table .ledger-student-name { text-align: left; }
+/* table-layout: fixed + colgroup di ledger-view.tsx mengunci lebar tiap
+   kolom; tanpa itu kolom mapel terdesak Nama/NISN dan kepala kolom
+   menumpuk (keluhan tutor 2026-12-16). min-width membuat layar sempit
+   menggulir menyamping alih-alih menghimpit kolom; cetak menimpanya. */
+.ledger-table { width: 100%; min-width: 880px; table-layout: fixed; border-collapse: collapse; font-size: 11px; line-height: 1.35; }
+.ledger-table th, .ledger-table td { padding: 4px 3px; border: 1px solid #333; text-align: center; vertical-align: middle; }
+.ledger-table th { background: #eef3f5; font-size: 9.5px; line-height: 1.25; overflow-wrap: break-word; hyphens: manual; }
+.ledger-table-dense th { font-size: 8.5px; }
+.ledger-table .ledger-col-name { text-align: left; }
+.ledger-table .ledger-student-name { text-align: left; overflow-wrap: break-word; }
+.ledger-table .ledger-nisn { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ledger-table .ledger-empty-cell { color: #687985; }
 .ledger-table .ledger-average-cell { font-weight: 700; background: #f4f6f7; }
 .ledger-table tfoot td { font-weight: 700; background: #eef3f5; }
@@ -230,8 +234,11 @@ button:disabled {
   .ledger-book { position: absolute; inset: 0 auto auto 0; display: block; width: 100%; }
   .ledger-sheet { page: ledger; padding: 0; border: none; border-radius: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .ledger-table-wrap { overflow: visible; }
-  .ledger-table { font-size: 8.5pt; }
-  .ledger-table th { font-size: 7.5pt; }
+  .ledger-table { min-width: 0; font-size: 8.5pt; }
+  .ledger-table th { font-size: 7pt; }
+  .ledger-table-dense { font-size: 8pt; }
+  .ledger-table-dense th { font-size: 6.5pt; }
+  .ledger-table th, .ledger-table td { padding: 3px 2px; }
   .ledger-table tr { break-inside: avoid; }
 }
 

@@ -83,7 +83,14 @@ export function curriculumForStudent(student: Student, offeredElectiveCodes: str
       reportSubject("C-BING", "Bahasa Inggris"),
       reportSubject("C-IPAE", "Ilmu Pengetahuan Alam (Biologi, Kimia, Fisika)", "Mata Pelajaran Wajib", ["C-BIO", "C-KIM", "C-FIS"]),
       reportSubject("C-IPSE", "Ilmu Pengetahuan Sosial (Ekonomi, Geografi, Sosiologi)", "Mata Pelajaran Wajib", ["C-EKO", "C-GEO", "C-SOS"]),
-      reportSubject("C-SEJMIN", "Sejarah Tingkat Lanjut", "Mata Pelajaran Pilihan"),
+      // Kelas X (Fase E) hanya ada Sejarah Wajib (permintaan tutor
+      // 2026-12-16): baris ini memakai mapel C-SEJMIN yang sama dan nilai
+      // yang sudah terinput tetap tampil, hanya nama baris rapornya yang
+      // diganti dan kelompoknya menjadi Mata Pelajaran Wajib. Di Fase F
+      // mapel yang sama tetap "Sejarah Tingkat Lanjut" sebagai pilihan
+      // (lihat PACKAGE_C_CHOICE_CATALOG), dan nama mapel di database,
+      // Input Nilai, serta Bank TP tidak berubah.
+      reportSubject("C-SEJMIN", "Sejarah Wajib"),
       reportSubject("C-PJOK", "Pendidikan Jasmani, Olahraga dan Kesehatan"),
       reportSubject("C-SENI", "Seni dan Budaya"),
       ...skills,
@@ -176,6 +183,86 @@ export function ledgerAverage(scores: Array<number | null>): number | null {
   const filled = scores.filter((score): score is number => score !== null && Number.isFinite(score));
   if (!filled.length) return null;
   return Math.round((filled.reduce((sum, score) => sum + score, 0) / filled.length) * 10) / 10;
+}
+
+// Kepala kolom ledger yang ringkas. Ledger satu rombel bisa memuat
+// 16-22 kolom pada A4 landscape, jadi nama mapel lengkap ("Pendidikan
+// Jasmani, Olahraga dan Kesehatan") membuat kepala kolom menumpuk dan
+// kolom saling mendesak. Nama lengkap tetap tampil di atribut title
+// kepala kolom dan di keterangan singkatan catatan kaki ledger.
+// Kata tunggal yang panjang diberi tanda hubung lunak (\u00AD) supaya
+// hanya terpenggal dengan tanda hubung bila kolomnya memang sempit.
+const LEDGER_SHORT_LABELS: Record<string, string> = {
+  PABP: "Agama",
+  PP: "Panca\u00ADsila",
+  PPKN: "Panca\u00ADsila",
+  BIND: "B. Indo\u00ADnesia",
+  MTK: "Matema\u00ADtika",
+  MTKW: "Matema\u00ADtika",
+  BING: "B. Inggris",
+  PJOK: "PJOK",
+  SENI: "Seni Buda\u00ADya",
+  IPA: "IPA",
+  IPS: "IPS",
+  IPAS: "IPAS",
+  IPAE: "IPA",
+  IPSE: "IPS",
+  PBR: "Pember\u00ADdayaan",
+  KET: "Keteram\u00ADpilan",
+  MULOK: "Mua\u00ADtan Lokal",
+  SEJIND: "Seja\u00ADrah",
+  ANT: "Antropo\u00ADlogi",
+  BARB: "B. Arab",
+  BINDL: "B. Indo\u00ADnesia Tk. Lanjut",
+  BINGL: "B. Inggris Tk. Lanjut",
+  BJPG: "B. Jepang",
+  BJRM: "B. Jerman",
+  BKOR: "B. Korea",
+  BMAN: "B. Mandarin",
+  BPRC: "B. Prancis",
+  BIO: "Bio\u00ADlogi",
+  EKO: "Eko\u00ADnomi",
+  FIS: "Fisika",
+  GEO: "Geo\u00ADgrafi",
+  INF: "Infor\u00ADmatika",
+  KIM: "Kimia",
+  MTKL: "Matema\u00ADtika Tk. Lanjut",
+  SOS: "Sosio\u00ADlogi",
+};
+
+/** Label ringkas kepala kolom ledger untuk satu baris rapor. */
+export function ledgerShortLabel(column: { code: string; name: string }): string {
+  // Mapel yang sama tampil beda nama per fase: Fase E "Sejarah Wajib",
+  // Fase F "Sejarah Tingkat Lanjut" sebagai mapel pilihan.
+  if (column.code === "C-SEJMIN") {
+    return column.name === "Sejarah Wajib" ? "Seja\u00ADrah Wajib" : "Seja\u00ADrah Tk. Lanjut";
+  }
+  const suffix = column.code.replace(/^[ABC]-/, "");
+  const known = LEDGER_SHORT_LABELS[suffix];
+  if (known) return known;
+  return column.name
+    .replace(/^Bahasa /, "B. ")
+    .replace(/ Tingkat Lanjut$/, " Tk. Lanjut");
+}
+
+/**
+ * Keterangan singkatan untuk catatan kaki ledger cetak: hanya kolom yang
+ * label ringkasnya berbeda dari nama lengkap, supaya cetakan tetap bisa
+ * dibaca tanpa tooltip. Kosong bila tidak ada singkatan yang perlu
+ * dijelaskan.
+ */
+export function ledgerAbbreviationLegend(
+  columns: Array<{ code: string; name: string }>,
+): string {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  for (const column of columns) {
+    const short = ledgerShortLabel(column).replace(/\u00AD/g, "");
+    if (short === column.name || seen.has(short)) continue;
+    seen.add(short);
+    parts.push(`${short} = ${column.name}`);
+  }
+  return parts.length ? `Singkatan kolom: ${parts.join("; ")}.` : "";
 }
 
 export function formatReportDate(value: string) {
