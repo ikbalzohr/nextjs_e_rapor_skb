@@ -33,6 +33,7 @@
     "verify:all": "npm run lint && npm run build && npm run verify:supabase && npm run preflight:production && npm run verify:production"
   },
   "dependencies": {
+    "exceljs": "4.4.0",
     "lucide-react": "^0.468.0",
     "next": "16.3.6",
     "react": "19.2.6",

@@ -24,7 +24,7 @@ import {
   renumberedModuleOrders,
   rewriteObjectiveCode,
 } from "../app/erapor/module-utils.ts";
-import { parsePastedGrid, parseScoreCell, planPaste } from "../app/erapor/grade-grid-utils.ts";
+import { excelTemplateHeaders, parseScoreCell, planExcelImport } from "../app/erapor/grade-import-utils.ts";
 import { homeroomCanGradeStudent } from "../app/erapor/homeroom-utils.ts";
 
 const checks = [];
@@ -555,33 +555,68 @@ check(
   "peserta periode lain ditolak",
 );
 
-// --- Tabel massal: parsing sel dan tempel blok Excel ---
-check("grid_cell_empty", parseScoreCell("  ").kind === "empty", "sel kosong tidak mengubah nilai");
-check("grid_cell_integer", eq(parseScoreCell("85").value, 85), "nilai bulat");
-check("grid_cell_decimal_comma", eq(parseScoreCell("85,5").value, 85.5), "desimal koma Excel Indonesia");
-check("grid_cell_zero", eq(parseScoreCell("0").value, 0), "nol berarti belum dinilai");
-check("grid_cell_over_100_invalid", parseScoreCell("150").kind === "invalid", "di atas 100 tidak valid");
-check("grid_cell_text_invalid", parseScoreCell("delapan").kind === "invalid", "teks tidak valid");
-check("grid_cell_negative_invalid", parseScoreCell("-5").kind === "invalid", "negatif tidak valid");
-const pasted = parsePastedGrid("85\t78\t\r\n90\t\t66\r\n");
+// --- Impor nilai Excel: parsing sel dan pemetaan file ke sel nilai ---
+check("import_cell_empty", parseScoreCell("  ").kind === "empty", "sel kosong tidak mengubah nilai");
+check("import_cell_integer", eq(parseScoreCell("85").value, 85), "nilai bulat");
+check("import_cell_decimal_comma", eq(parseScoreCell("85,5").value, 85.5), "desimal koma Excel Indonesia");
+check("import_cell_decimal_dot", eq(parseScoreCell("85.5").value, 85.5), "desimal titik");
+check("import_cell_zero", eq(parseScoreCell("0").value, 0), "nol berarti belum dinilai");
+check("import_cell_over_100_invalid", parseScoreCell("150").kind === "invalid", "di atas 100 tidak valid");
+check("import_cell_text_invalid", parseScoreCell("delapan").kind === "invalid", "teks tidak valid");
+check("import_cell_negative_invalid", parseScoreCell("-5").kind === "invalid", "negatif tidak valid");
 check(
-  "grid_paste_parse_tsv",
-  eq(pasted.length, 2) && eq(pasted[0].join("|"), "85|78|") && eq(pasted[1].join("|"), "90||66"),
-  JSON.stringify(pasted),
+  "import_template_headers_duplicate_codes",
+  eq(excelTemplateHeaders(["TP 1.1", "TP 1.1", "TP 1.2"]).join("|"),
+    "NISN|Nama Peserta Didik|TP 1.1|TP 1.1 (2)|TP 1.2|ASAS"),
+  excelTemplateHeaders(["TP 1.1", "TP 1.1", "TP 1.2"]).join("|"),
 );
-const pastePlan = planPaste(pasted, 0, 1, 2, 3);
+const importStudents = [
+  { id: 1, nisn: "0023252223" },
+  { id: 2, nisn: "0111891009" },
+];
+const importPlan = planExcelImport(
+  [
+    ["Format nilai contoh"],
+    ["NISN", "Nama Peserta Didik", "TP1.1", "TP 1.2", "ASAS", "Rata-rata"],
+    ["0023252223", "Peserta Satu", "85", "78,5", "80", "81"],
+    ["111891009", "Peserta Dua", "", "delapan", "150", ""],
+    ["9999999999", "Bukan Rombel", "90", "90", "90", ""],
+  ],
+  importStudents,
+  ["TP 1.1", "TP 1.2"],
+);
+check("import_plan_header_found", importPlan.headerFound, "kepala NISN ditemukan sesudah baris judul");
 check(
-  "grid_paste_plan_skips_empty_and_outside",
-  eq(pastePlan.applied.length, 3) && eq(pastePlan.skippedOutside, 1)
-    && eq(pastePlan.applied[0].column, 1) && eq(pastePlan.applied[2].raw, "90"),
-  JSON.stringify(pastePlan),
+  "import_plan_matched_students",
+  eq(importPlan.matchedStudentIds.join(","), "1,2"),
+  JSON.stringify(importPlan.matchedStudentIds),
 );
-const pasteOverflowRows = planPaste(parsePastedGrid("80\n81\n82"), 1, 0, 2, 2);
 check(
-  "grid_paste_overflow_rows_counted",
-  eq(pasteOverflowRows.applied.length, 1) && eq(pasteOverflowRows.skippedOutside, 2),
-  JSON.stringify(pasteOverflowRows),
+  "import_plan_cells_mapped",
+  eq(importPlan.cells.length, 5)
+    && eq(importPlan.cells[0].column, 0) && eq(importPlan.cells[0].parse.value, 85)
+    && eq(importPlan.cells[1].parse.value, 78.5)
+    && eq(importPlan.cells[2].column, 2),
+  JSON.stringify(importPlan.cells),
 );
+check(
+  "import_plan_invalid_cells_kept_for_preview",
+  eq(importPlan.cells.filter((cell) => cell.parse.kind === "invalid").length, 2),
+  JSON.stringify(importPlan.cells),
+);
+check("import_plan_empty_cells_counted", eq(importPlan.emptyCells, 1), `empty=${importPlan.emptyCells}`);
+check(
+  "import_plan_unknown_nisn_reported",
+  eq(importPlan.unknownNisn.join(","), "9999999999"),
+  JSON.stringify(importPlan.unknownNisn),
+);
+check(
+  "import_plan_unknown_column_reported",
+  eq(importPlan.unknownColumns.join(","), "Rata-rata"),
+  JSON.stringify(importPlan.unknownColumns),
+);
+const noHeaderPlan = planExcelImport([["a", "b"]], importStudents, ["TP 1.1"]);
+check("import_plan_no_header", !noHeaderPlan.headerFound && eq(noHeaderPlan.cells.length, 0), "tanpa kepala NISN tidak ada sel");
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

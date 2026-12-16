@@ -25,7 +25,7 @@ import AttendanceView from "./erapor/views/attendance-view";
 import CurriculumView from "./erapor/views/curriculum-view";
 import DashboardView from "./erapor/views/dashboard-view";
 import GradesView from "./erapor/views/grades-view";
-import GradeGridView from "./erapor/views/grade-grid-view";
+import GradeImportView, { type GradeImportSaveCell } from "./erapor/views/grade-import-view";
 import HomeroomView from "./erapor/views/homeroom-view";
 import LedgerView from "./erapor/views/ledger-view";
 import MasterView from "./erapor/views/master-view";
@@ -85,12 +85,12 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [reportRowVisibility, setReportRowVisibility] = useState<ReportRowVisibilityRecord[]>([]);
   const [visibilitySaving, setVisibilitySaving] = useState(false);
   const [ledgerRombelId, setLedgerRombelId] = useState("");
-  // Mode Input Nilai: per bab (bawaan lama) atau tabel massal satu
-  // rombel dengan tempel blok sel dari Excel.
-  const [gradesMode, setGradesMode] = useState<"bab" | "tabel">("bab");
-  const [gridRombelId, setGridRombelId] = useState("");
-  const [gridGrade, setGridGrade] = useState("");
-  const [gridSubjectCode, setGridSubjectCode] = useState("");
+  // Mode Input Nilai: per bab (bawaan lama) atau impor nilai Excel
+  // satu rombel (unduh format, isi, unggah, pratinjau, simpan).
+  const [gradesMode, setGradesMode] = useState<"bab" | "impor">("bab");
+  const [importRombelId, setImportRombelId] = useState("");
+  const [importGrade, setImportGrade] = useState("");
+  const [importSubjectCode, setImportSubjectCode] = useState("");
   // Periode kerja yang sedang ditampilkan. Untuk teacher / homeroom nilainya
   // tetap sama dengan periode sesi (terkunci). Untuk admin nilainya bisa
   // diganti lewat dropdown periode tanpa login ulang.
@@ -1109,6 +1109,101 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     }
   };
 
+  // Simpan nilai hasil impor Excel yang sudah diperiksa di pratinjau.
+  // Memakai aksi "scores"/"asas" yang sama dengan Input Nilai per bab,
+  // jadi pemeriksaan hak di server (wali kelas hanya rombel binaannya,
+  // guru hanya mapel penugasannya) berlaku persis sama.
+  const saveImportedGradeCells = async (
+    subjectCodeValue: string,
+    cells: GradeImportSaveCell[],
+  ): Promise<{ ok: boolean; savedCount: number; error?: string }> => {
+    if (reportLock.locked) {
+      return { ok: false, savedCount: 0, error: "Rapor periode ini sudah dikunci. Buka kunci sebelum menyimpan nilai." };
+    }
+    const scoreItems = cells.flatMap((cell) => cell.objective
+      ? [{
+          studentId: cell.studentId,
+          subjectCode: subjectCodeValue,
+          objectiveOrder: cell.objective.objectiveOrder,
+          tpId: cell.objective.id,
+          score: cell.value,
+        }]
+      : []);
+    const asasItems = cells.flatMap((cell) => cell.objective
+      ? []
+      : [{ studentId: cell.studentId, subjectCode: subjectCodeValue, score: cell.value }]);
+    if (!scoreItems.length && !asasItems.length) {
+      return { ok: false, savedCount: 0, error: "Tidak ada nilai yang perlu disimpan dari file itu." };
+    }
+    setSavingScores(true);
+    setSyncState("saving");
+    try {
+      let savedCount = 0;
+      if (scoreItems.length) {
+        const response = await fetch("/api/bootstrap", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "scores", scoreItems, ...loadedPeriod }),
+        });
+        const payload = await response.json().catch(() => ({})) as { error?: string; count?: number };
+        if (!response.ok) throw new Error(payload.error || "Nilai hasil impor belum berhasil disimpan.");
+        savedCount += payload.count ?? scoreItems.length;
+      }
+      if (asasItems.length) {
+        const asasResponse = await fetch("/api/bootstrap", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "asas", asasItems, ...loadedPeriod }),
+        });
+        const asasPayload = await asasResponse.json().catch(() => ({})) as { error?: string; count?: number };
+        if (!asasResponse.ok) throw new Error(asasPayload.error || "Nilai ASAS hasil impor belum berhasil disimpan.");
+        savedCount += asasPayload.count ?? asasItems.length;
+      }
+      // Cerminkan nilai tersimpan ke data lokal dan buang draf pending
+      // sel yang sama supaya tidak tersimpan ulang sebagai perubahan lama.
+      setStudents((current) => current.map((student) => {
+        const own = cells.filter((cell) => cell.studentId === student.id);
+        if (!own.length) return student;
+        const scoreMap = { ...(student.scoreMap ?? {}) };
+        const asasMap = { ...(student.asasMap ?? {}) };
+        for (const cell of own) {
+          if (cell.objective) scoreMap[`${subjectCodeValue}:${cell.objective.id}`] = cell.value;
+          else asasMap[subjectCodeValue] = cell.value;
+        }
+        return { ...student, scoreMap, asasMap };
+      }));
+      setPendingScores((current) => {
+        const next = { ...current };
+        for (const cell of cells) {
+          if (cell.objective) delete next[`${cell.studentId}:${subjectCodeValue}:${cell.objective.id}`];
+        }
+        return next;
+      });
+      setPendingAsas((current) => {
+        const next = { ...current };
+        for (const cell of cells) {
+          if (!cell.objective) delete next[`${cell.studentId}:${subjectCodeValue}`];
+        }
+        return next;
+      });
+      setScoreSaveStatus("saved");
+      setScoreSaveError(null);
+      setLastSyncedAt(new Date().toISOString());
+      setSyncState("saved");
+      showToast(`${savedCount} nilai hasil impor berhasil disimpan ke database.`);
+      return { ok: true, savedCount };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Nilai hasil impor belum berhasil disimpan.";
+      setScoreSaveStatus("error");
+      setScoreSaveError(message);
+      setSyncState("error");
+      showToast(message);
+      return { ok: false, savedCount: 0, error: message };
+    } finally {
+      setSavingScores(false);
+    }
+  };
+
   const importCsv = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -1323,72 +1418,72 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   );
 
 
-  // --- Tabel input nilai massal satu rombel (tempel dari Excel) ---
+  // --- Impor nilai Excel satu rombel ---
   // Daftar rombel mengikuti payload per peran: admin semua rombel,
   // wali kelas rombel binaannya, guru rombel dalam lingkup penugasannya.
-  const gridGroups = classGroups
+  const importGroups = classGroups
     .filter((group) => group.isActive)
     .sort((a, b) => a.program.localeCompare(b.program)
       || a.className.localeCompare(b.className)
       || a.code.localeCompare(b.code));
-  const effectiveGridGroup = gridGroups.find((group) => group.rombelId === gridRombelId)
-    ?? gridGroups.find((group) => students.some((student) => student.rombelId === group.rombelId))
-    ?? gridGroups[0];
-  const gridGradeOptions = effectiveGridGroup
+  const effectiveImportGroup = importGroups.find((group) => group.rombelId === importRombelId)
+    ?? importGroups.find((group) => students.some((student) => student.rombelId === group.rombelId))
+    ?? importGroups[0];
+  const importGradeOptions = effectiveImportGroup
     ? Array.from(new Set(
         students
-          .filter((student) => student.rombelId === effectiveGridGroup.rombelId)
+          .filter((student) => student.rombelId === effectiveImportGroup.rombelId)
           .map((student) => student.className)
-          .filter((className) => className && className !== effectiveGridGroup.program),
+          .filter((className) => className && className !== effectiveImportGroup.program),
       )).sort()
     : [];
-  const effectiveGridGrade = gridGradeOptions.includes(gridGrade)
-    ? gridGrade
-    : gridGradeOptions[0]
-      ?? (effectiveGridGroup && effectiveGridGroup.className !== effectiveGridGroup.program
-        ? effectiveGridGroup.className
+  const effectiveImportGrade = importGradeOptions.includes(importGrade)
+    ? importGrade
+    : importGradeOptions[0]
+      ?? (effectiveImportGroup && effectiveImportGroup.className !== effectiveImportGroup.program
+        ? effectiveImportGroup.className
         : "");
   const phaseForGrade = (gradeValue: string) =>
     Object.entries(gradesByPhase).find(([, grades]) => grades.includes(gradeValue))?.[0] ?? "";
-  const gridPhase = phaseForGrade(effectiveGridGrade);
-  const gridSubjectOptions = Array.from(
+  const importPhase = phaseForGrade(effectiveImportGrade);
+  const importSubjectOptions = Array.from(
     new Map(
       atpModules
-        .filter((item) => item.phase === gridPhase && item.grade === effectiveGridGrade && item.semester === semesterLabel)
+        .filter((item) => item.phase === importPhase && item.grade === effectiveImportGrade && item.semester === semesterLabel)
         .filter((item) => currentUser.role !== "teacher" || assignments.some((assignment) =>
           assignment.subjectCode === item.subjectCode
-            && effectiveGridGroup
-            && assignmentCoversGrade(assignment, effectiveGridGroup.program, effectiveGridGrade),
+            && effectiveImportGroup
+            && assignmentCoversGrade(assignment, effectiveImportGroup.program, effectiveImportGrade),
         ))
         .map((item) => [item.subjectCode, { code: item.subjectCode, name: item.subject }]),
     ).values(),
   );
-  const effectiveGridSubjectCode = gridSubjectOptions.some((item) => item.code === gridSubjectCode)
-    ? gridSubjectCode
-    : gridSubjectOptions[0]?.code ?? "";
-  const gridObjectives = atpModules
+  const effectiveImportSubjectCode = importSubjectOptions.some((item) => item.code === importSubjectCode)
+    ? importSubjectCode
+    : importSubjectOptions[0]?.code ?? "";
+  const importObjectives = atpModules
     .filter((item) =>
-      item.phase === gridPhase
-      && item.grade === effectiveGridGrade
-      && item.subjectCode === effectiveGridSubjectCode
+      item.phase === importPhase
+      && item.grade === effectiveImportGrade
+      && item.subjectCode === effectiveImportSubjectCode
       && item.semester === semesterLabel)
     .sort((a, b) => a.moduleOrder - b.moduleOrder || a.moduleId.localeCompare(b.moduleId))
     .flatMap((module) => [...module.objectives]
       .sort((a, b) => a.objectiveOrder - b.objectiveOrder)
       .map((objective) => ({ ...objective, moduleOrder: module.moduleOrder, moduleTitle: module.moduleTitle })));
-  const gridStudents = effectiveGridGroup
+  const importStudents = effectiveImportGroup
     ? students
-        .filter((student) => student.rombelId === effectiveGridGroup.rombelId
-          && student.className === effectiveGridGrade)
+        .filter((student) => student.rombelId === effectiveImportGroup.rombelId
+          && student.className === effectiveImportGrade)
         .sort((a, b) => a.name.localeCompare(b.name, "id-ID"))
     : [];
-  const canInputGrid = Boolean(effectiveGridGroup && effectiveGridSubjectCode) && (
+  const canInputImport = Boolean(effectiveImportGroup && effectiveImportSubjectCode) && (
     currentUser.role === "admin"
     || currentUser.role === "homeroom"
     || (currentUser.role === "teacher" && assignments.some((assignment) =>
-      assignment.subjectCode === effectiveGridSubjectCode
-        && effectiveGridGroup
-        && assignmentCoversGrade(assignment, effectiveGridGroup.program, effectiveGridGrade),
+      assignment.subjectCode === effectiveImportSubjectCode
+        && effectiveImportGroup
+        && assignmentCoversGrade(assignment, effectiveImportGroup.program, effectiveImportGrade),
     ))
   );
 
@@ -1397,7 +1492,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Mode input nilai">
         {([
           { id: "bab" as const, label: "Per Bab / Unit ATP" },
-          { id: "tabel" as const, label: "Tabel Massal Satu Rombel" },
+          { id: "impor" as const, label: "Impor Nilai Excel" },
         ]).map((tab) => (
           <button
             key={tab.id}
@@ -1413,44 +1508,38 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           </button>
         ))}
         <span className="text-[11.5px] text-app-muted">
-          {gradesMode === "tabel"
-            ? "Tempel blok nilai dari Excel untuk satu rombel dan satu mata pelajaran."
+          {gradesMode === "impor"
+            ? "Unduh format Excel, isi nilai satu rombel dan satu mata pelajaran, lalu impor."
             : "Input nilai per bab seperti sebelumnya."}
         </span>
       </div>
-      {gradesMode === "tabel" ? (
-        <GradeGridView
-          groups={gridGroups.map((group) => ({ rombelId: group.rombelId, label: groupLabel(group) }))}
-          selectedRombelId={effectiveGridGroup?.rombelId ?? ""}
-          onRombelChange={(rombelId) => { setGridRombelId(rombelId); setGridGrade(""); setGridSubjectCode(""); }}
-          gradeOptions={gridGradeOptions.length ? gridGradeOptions : [effectiveGridGrade].filter(Boolean)}
-          selectedGrade={effectiveGridGrade}
-          onGradeChange={(value) => { setGridGrade(value); setGridSubjectCode(""); }}
-          subjectOptions={gridSubjectOptions}
-          selectedSubjectCode={effectiveGridSubjectCode}
-          onSubjectChange={setGridSubjectCode}
+      {gradesMode === "impor" ? (
+        <GradeImportView
+          groups={importGroups.map((group) => ({ rombelId: group.rombelId, label: groupLabel(group) }))}
+          selectedRombelId={effectiveImportGroup?.rombelId ?? ""}
+          rombelLabel={effectiveImportGroup ? groupLabel(effectiveImportGroup) : ""}
+          onRombelChange={(rombelId) => { setImportRombelId(rombelId); setImportGrade(""); setImportSubjectCode(""); }}
+          gradeOptions={importGradeOptions.length ? importGradeOptions : [effectiveImportGrade].filter(Boolean)}
+          selectedGrade={effectiveImportGrade}
+          onGradeChange={(value) => { setImportGrade(value); setImportSubjectCode(""); }}
+          subjectOptions={importSubjectOptions}
+          selectedSubjectCode={effectiveImportSubjectCode}
+          onSubjectChange={setImportSubjectCode}
           semesterLabel={semesterLabel}
-          subjectName={gridSubjectOptions.find((item) => item.code === effectiveGridSubjectCode)?.name ?? "Mata Pelajaran"}
-          students={gridStudents}
-          objectives={gridObjectives}
-          scoreFor={(student, objective) => student.scoreMap?.[`${effectiveGridSubjectCode}:${objective.id}`] ?? 0}
-          asasFor={(student) => student.asasMap?.[effectiveGridSubjectCode] ?? 0}
-          pendingScoreKeys={new Set(Object.keys(pendingScores))}
-          pendingAsasKeys={new Set(Object.keys(pendingAsas))}
-          pendingScoreCount={pendingScoreCount}
+          subjectName={importSubjectOptions.find((item) => item.code === effectiveImportSubjectCode)?.name ?? "Mata Pelajaran"}
+          students={importStudents}
+          objectives={importObjectives}
+          scoreFor={(student, objective) => student.scoreMap?.[`${effectiveImportSubjectCode}:${objective.id}`] ?? 0}
+          asasFor={(student) => student.asasMap?.[effectiveImportSubjectCode] ?? 0}
           savingScores={savingScores}
-          scoreSaveStatus={scoreSaveStatus}
-          scoreSaveError={scoreSaveError}
           reportLocked={reportLock.locked}
-          canInput={canInputGrid}
+          canInput={canInputImport}
           scopeNote={currentUser.role === "homeroom"
             ? "Wali kelas dapat menginput semua mata pelajaran untuk peserta didik rombel binaannya, termasuk periode tahun ajaran sebelumnya yang dipilih saat login."
             : currentUser.role === "teacher"
               ? "Guru pengampu hanya dapat menyimpan nilai mata pelajaran penugasannya."
               : "Administrator dapat menginput nilai rombel mana pun pada periode kerja."}
-          onScoreChange={(studentId, objective, value) => updateScoreFor(studentId, effectiveGridSubjectCode, objective, value)}
-          onAsasChange={(studentId, value) => updateAsasFor(studentId, effectiveGridSubjectCode, value)}
-          onSaveScores={saveScores}
+          onSaveImported={(cells) => saveImportedGradeCells(effectiveImportSubjectCode, cells)}
         />
       ) : (
     <GradesView
