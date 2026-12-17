@@ -18,6 +18,9 @@ type Props = {
   principalNip?: string;
   reportPlace?: string;
   reportDate?: string;
+  // Redaksi "Mengetahui," di atas kedua blok tanda tangan (permintaan
+  // tutor untuk cetakan Nilai Akhir pamong/tutor, 2026-12-17).
+  mengetahui?: boolean;
 };
 
 export default function SignatureBlock({
@@ -29,6 +32,7 @@ export default function SignatureBlock({
   principalNip,
   reportPlace,
   reportDate,
+  mengetahui = false,
 }: Props) {
   const placeDate = [reportPlace, reportDate ? formatReportDate(reportDate) : ""]
     .filter(Boolean)
@@ -36,13 +40,13 @@ export default function SignatureBlock({
   return (
     <div className="ledger-signature" aria-hidden="true">
       <div>
-        <span>{placeDate || " "}</span>
+        <span>{mengetahui ? "Mengetahui," : placeDate || " "}</span>
         <span>{leftLabel}</span>
         <b>({leftName || "........................................"})</b>
         {leftNip ? <small>NIP. {leftNip}</small> : null}
       </div>
       <div>
-        <span>Mengetahui,</span>
+        <span>{mengetahui ? placeDate || " " : "Mengetahui,"}</span>
         <span>Kepala {schoolName}</span>
         <b>({principalName || "........................................"})</b>
         <small>NIP. {principalNip || "................................"}</small>

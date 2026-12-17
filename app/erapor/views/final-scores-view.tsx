@@ -253,6 +253,7 @@ export default function FinalScoresView({
               principalNip={principalNip}
               reportPlace={reportPlace}
               reportDate={reportDate}
+              mengetahui
             />
           </article>
         </div>
