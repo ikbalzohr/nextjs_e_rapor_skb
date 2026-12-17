@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   FileText,
   LayoutDashboard,
+  ListChecks,
   Settings,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -25,6 +26,7 @@ export const navSections: { label: string; items: { id: ViewId; label: string; i
     label: "PENILAIAN",
     items: [
       { id: "grades", label: "Input Nilai", icon: <FileSpreadsheet size={18} /> },
+      { id: "finalScores", label: "Nilai Akhir", icon: <ListChecks size={18} /> },
       { id: "homeroom", label: "Rekap Wali Kelas", icon: <ClipboardCheck size={18} /> },
       { id: "attendance", label: "Catatan & Kehadiran", icon: <CalendarDays size={18} /> },
     ],

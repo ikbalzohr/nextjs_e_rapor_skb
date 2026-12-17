@@ -37,6 +37,11 @@ import {
 } from "../app/erapor/module-utils.ts";
 import { excelTemplateHeaders, parseScoreCell, planExcelImport } from "../app/erapor/grade-import-utils.ts";
 import { homeroomCanGradeStudent } from "../app/erapor/homeroom-utils.ts";
+import {
+  filterScoreMapsToSubjects,
+  finalScoreScopes,
+  finalScoreSubjects,
+} from "../app/erapor/final-score-utils.ts";
 
 const checks = [];
 function check(name, ok, detail = "") {
@@ -678,6 +683,54 @@ check("nisn_enroll_existing", classifyNisnSave({ ownerExists: true, ownerEnrolle
 check("nisn_duplicate_enrolled", classifyNisnSave({ ownerExists: true, ownerEnrolledInPeriod: true, sameStudent: false }) === "duplicate");
 check("nisn_new_and_edit", classifyNisnSave({ ownerExists: false, ownerEnrolledInPeriod: false, sameStudent: false }) === "new"
   && classifyNisnSave({ ownerExists: true, ownerEnrolledInPeriod: true, sameStudent: true }) === "edit");
+
+// Nilai Akhir pamong/tutor (2026-12-17): lingkup hanya kelas/mapel
+// penugasan guru, penugasan gabungan program diuraikan per kelas, nama
+// Sejarah Wajib berlaku di Kelas X, dan nilai mapel guru lain disaring
+// dari data yang dikirim ke klien teacher.
+const tutorAssignments = [
+  { program: "Paket C", className: "X", subjectCode: "C-SEJMIN", subject: "Sejarah Tingkat Lanjut" },
+  { program: "Paket C", className: "XI", subjectCode: "C-SEJMIN", subject: "Sejarah Tingkat Lanjut" },
+  { program: "Paket B", className: "Paket B", subjectCode: "B-IPS", subject: "Ilmu Pengetahuan Sosial" },
+  { program: "Paket C", className: "X", subjectCode: "C-EKO", subject: "Ekonomi" },
+];
+const tutorScopes = finalScoreScopes(tutorAssignments);
+check(
+  "nilai_akhir_scopes_from_assignments",
+  eq(tutorScopes.map((scope) => scope.key).join(","), "Paket B|VII,Paket B|VIII,Paket B|IX,Paket C|X,Paket C|XI"),
+  tutorScopes.map((scope) => scope.key).join(","),
+);
+const kelasXSubjects = finalScoreSubjects(tutorAssignments, "Paket C", "X");
+check(
+  "nilai_akhir_subjects_kelas_x_sejarah_wajib",
+  eq(kelasXSubjects.map((subject) => `${subject.code}:${subject.name}`).join("|"), "C-EKO:Ekonomi|C-SEJMIN:Sejarah Wajib"),
+  JSON.stringify(kelasXSubjects),
+);
+const kelasXISubjects = finalScoreSubjects(tutorAssignments, "Paket C", "XI");
+check(
+  "nilai_akhir_subjects_kelas_xi_tk_lanjut",
+  eq(kelasXISubjects.map((subject) => subject.name).join("|"), "Sejarah Tingkat Lanjut"),
+  JSON.stringify(kelasXISubjects),
+);
+check(
+  "nilai_akhir_subjects_outside_scope_empty",
+  eq(finalScoreSubjects(tutorAssignments, "Paket C", "XII").length, 0)
+    && eq(finalScoreSubjects(tutorAssignments, "Paket A", "I").length, 0),
+  "kelas tanpa penugasan tidak menghasilkan kolom mapel",
+);
+const filteredStudent = filterScoreMapsToSubjects(
+  {
+    scoreMap: { "C-SEJMIN:tp-1": 80, "C-SEJMIN:1": 80, "C-BIND:tp-9": 90 },
+    asasMap: { "C-SEJMIN": 85, "C-BIND": 88 },
+  },
+  new Set(["C-SEJMIN", "C-EKO"]),
+);
+check(
+  "teacher_scores_filtered_to_own_subjects",
+  eq(Object.keys(filteredStudent.scoreMap).sort().join(","), "C-SEJMIN:1,C-SEJMIN:tp-1")
+    && eq(Object.keys(filteredStudent.asasMap).join(","), "C-SEJMIN"),
+  JSON.stringify(filteredStudent),
+);
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

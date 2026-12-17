@@ -11,6 +11,7 @@ import { ConfirmDialog, UnsavedChangesDialog } from "./components/ui/dialog";
 import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
 import { buildCompetencyDescription, buildMergedCompetencyDescription, finalScore as computeFinalScore, type DescriptionPhase } from "./erapor/description";
 import EraporShell, { type AppToast } from "./erapor/erapor-shell";
+import { finalScoreScopes, finalScoreSubjects } from "./erapor/final-score-utils";
 import { suggestNextPeriod } from "./erapor/period-utils";
 import {
   PACKAGE_C_CHOICE_CATALOG,
@@ -31,6 +32,7 @@ import { defaultSettings, tpLabels } from "./erapor/static-data";
 import AttendanceView from "./erapor/views/attendance-view";
 import CurriculumView from "./erapor/views/curriculum-view";
 import DashboardView from "./erapor/views/dashboard-view";
+import FinalScoresView from "./erapor/views/final-scores-view";
 import GradesView from "./erapor/views/grades-view";
 import GradeImportView, { type GradeImportSaveCell } from "./erapor/views/grade-import-view";
 import HomeroomView from "./erapor/views/homeroom-view";
@@ -92,6 +94,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const [reportRowVisibility, setReportRowVisibility] = useState<ReportRowVisibilityRecord[]>([]);
   const [visibilitySaving, setVisibilitySaving] = useState(false);
   const [ledgerRombelId, setLedgerRombelId] = useState("");
+  const [finalScoreScopeKey, setFinalScoreScopeKey] = useState("");
   // Mode Input Nilai: per bab (bawaan lama) atau impor nilai Excel
   // satu rombel (unduh format, isi, unggah, pratinjau, simpan).
   const [gradesMode, setGradesMode] = useState<"bab" | "impor">("bab");
@@ -1972,6 +1975,88 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     />
   );
 
+  // --- Nilai Akhir pamong/tutor ---
+  // Lingkup guru adalah kelas/mapel penugasannya di periode sesi
+  // (penugasan yang diterima klien teacher sudah hanya miliknya, dan
+  // nilai peserta sudah disaring server ke mapel penugasan itu).
+  // Administrator melihat lingkup yang sama dari seluruh penugasan.
+  // Wali kelas tidak memakai menu ini; ia sudah punya Ledger rombel.
+  const finalScoreScopeOptions = useMemo(
+    () => finalScoreScopes(assignments),
+    [assignments],
+  );
+  const studentsInFinalScoreScope = (scope: { program: Program; grade: string }) => students
+    .filter((student) => student.program === scope.program
+      && (student.className === scope.grade
+        || (scope.program === "Paket A" && student.className === "Paket A"
+          && student.phase === phaseForClass(scope.program, scope.grade))))
+    .sort((a, b) => a.name.localeCompare(b.name, "id-ID"));
+  const effectiveFinalScoreScope = finalScoreScopeOptions.find((scope) => scope.key === finalScoreScopeKey)
+    ?? finalScoreScopeOptions.find((scope) => studentsInFinalScoreScope(scope).length > 0)
+    ?? finalScoreScopeOptions[0];
+  const finalScoreData = useMemo(() => {
+    if (!effectiveFinalScoreScope) return { columns: [], rows: [] };
+    const { program: scopeProgram, grade: scopeGrade } = effectiveFinalScoreScope;
+    const columns = finalScoreSubjects(assignments, scopeProgram, scopeGrade);
+    const semesterName = loadedPeriod.semester === 1 ? "Ganjil" : "Genap";
+    const scopePhase = phaseForClass(scopeProgram, scopeGrade);
+    const objectivesForSubject = (code: string) => atpModules
+      .filter((module) => module.subjectCode === code
+        && module.phase === scopePhase
+        && module.grade === scopeGrade
+        && module.semester === semesterName)
+      .sort((a, b) => a.moduleOrder - b.moduleOrder || a.moduleId.localeCompare(b.moduleId))
+      .flatMap((module) => module.objectives)
+      .filter((objective, index, items) => items.findIndex((candidate) => candidate.id === objective.id) === index);
+    const rows = studentsInFinalScoreScope(effectiveFinalScoreScope).map((student) => {
+      const detail = columns.map((column) => {
+        const subjectReligion = religionForSubjectCode(column.code);
+        if (subjectReligion && (student.religion || "Islam") !== subjectReligion) {
+          return { score: null, tpAverage: null, asas: null };
+        }
+        const tpValues = objectivesForSubject(column.code)
+          .map((objective) => student.scoreMap?.[`${column.code}:${objective.id}`] ?? 0);
+        const asas = student.asasMap?.[column.code] ?? null;
+        const assessedTp = tpValues.filter((value) => value > 0);
+        return {
+          score: computeFinalScore(tpValues, asas),
+          tpAverage: assessedTp.length
+            ? Math.round((assessedTp.reduce((sum, value) => sum + value, 0) / assessedTp.length) * 10) / 10
+            : null,
+          asas,
+        };
+      });
+      const scores = detail.map((item) => item.score);
+      return {
+        studentId: student.id,
+        nisn: student.nisn,
+        name: student.name,
+        scores,
+        tpAverage: detail[0]?.tpAverage ?? null,
+        asas: detail[0]?.asas ?? null,
+        average: ledgerAverage(scores),
+      };
+    });
+    return { columns, rows };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveFinalScoreScope?.key, assignments, students, atpModules, loadedPeriod.semester]);
+
+  const renderFinalScores = () => (
+    <FinalScoresView
+      scopes={finalScoreScopeOptions}
+      selectedScopeKey={effectiveFinalScoreScope?.key ?? ""}
+      onScopeChange={setFinalScoreScopeKey}
+      schoolName={settings.schoolName}
+      academicYear={loadedPeriod.academicYear}
+      semester={loadedPeriod.semester}
+      scopeLabel={effectiveFinalScoreScope?.label ?? "-"}
+      teacherName={currentUser.name}
+      isAdmin={currentUser.role === "admin"}
+      columns={finalScoreData.columns}
+      rows={finalScoreData.rows}
+    />
+  );
+
   const changeReportProgram = (nextProgram: Program) => {
     setReportProgram(nextProgram);
     const firstStudent = students.find((student) => student.program === nextProgram);
@@ -2094,6 +2179,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     if (view === "master") return renderMaster();
     if (view === "curriculum") return renderCurriculum();
     if (view === "grades") return renderGrades();
+    if (view === "finalScores") return renderFinalScores();
     if (view === "homeroom") return renderHomeroom();
     if (view === "attendance") return renderAttendance();
     if (view === "ledger") return renderLedger();

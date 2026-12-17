@@ -1,4 +1,5 @@
 ﻿import { mustChangePasswordForStaff, type AppRole } from "../../../db/auth";
+import { filterScoreMapsToSubjects } from "../../erapor/final-score-utils";
 import {
   booleanValue,
   numberValue,
@@ -275,8 +276,13 @@ export function mapDriveData(data: DriveBootstrapData, period: Period, role: App
         assignment.program === program
           && assignmentCoversClass(assignment.className, className, program),
       );
+    const ownSubjectCodes = new Set(ownAssignments.map((item) => item.subjectCode));
     return {
-      students: typedStudents.filter((item) => isInTeacherScope(item.program, item.className)),
+      // Nilai peserta disaring ke mata pelajaran penugasan guru ini saja:
+      // nilai mapel guru lain tidak dikirim ke klien peran teacher.
+      students: typedStudents
+        .filter((item) => isInTeacherScope(item.program, item.className))
+        .map((item) => filterScoreMapsToSubjects(item, ownSubjectCodes)),
       staff: typedStaff.filter((item) => item.id === currentUserId),
       classGroups: typedGroups.filter((item) => isInTeacherScope(item.program, item.className)),
       subjects: typedSubjects.filter((item) => subjectIds.has(item.id)),

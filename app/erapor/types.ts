@@ -3,6 +3,7 @@
   | "master"
   | "curriculum"
   | "grades"
+  | "finalScores"
   | "homeroom"
   | "attendance"
   | "ledger"

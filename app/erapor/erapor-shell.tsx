@@ -70,7 +70,7 @@ export default function EraporShell({
     items: section.items.filter((item) => currentUser.role === "admin"
       ? true
       : currentUser.role === "teacher"
-        ? ["dashboard", "curriculum", "grades"].includes(item.id)
+        ? ["dashboard", "curriculum", "grades", "finalScores"].includes(item.id)
         : ["dashboard", "grades", "homeroom", "attendance", "ledger", "reports"].includes(item.id)),
   })).filter((section) => section.items.length > 0), [currentUser.role]);
 
