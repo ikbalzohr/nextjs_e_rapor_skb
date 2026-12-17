@@ -7,7 +7,7 @@ import {
   type DriveBootstrapData,
   type DriveOperation,
 } from "../../../../db/database";
-import { homeroomCanGradeStudent } from "../../../erapor/homeroom-utils";
+import { homeroomCanGradeStudent, homeroomCanInputGradesInYear } from "../../../erapor/homeroom-utils";
 import { normalizedScope, teacherCanGrade } from "../bootstrap-mapper";
 import { rowId, runOperations, safeFragment } from "../bootstrap-shared";
 import type { BootstrapBody, BootstrapServiceContext } from "../bootstrap-types";
@@ -29,15 +29,24 @@ function resolveParticipantId(data: DriveBootstrapData, studentId: number): stri
 // - admin bebas;
 // - teacher hanya mata pelajaran + kelas penugasan aktifnya;
 // - homeroom semua mata pelajaran program peserta, tetapi hanya
-//   peserta didik rombel binaannya pada periode sesi.
+//   peserta didik rombel binaannya pada periode sesi, dan hanya pada
+//   tahun pelajaran 2024/2025 dan 2025/2026 (batas pengisian nilai
+//   lama, permintaan tutor 2026-12-17).
 function gradePermissionError(
   data: DriveBootstrapData,
   role: string,
   userId: number,
   currentPeriodId: string,
+  academicYear: string,
   items: Array<{ participantId: string; subjectCode: string }>,
 ): Response | null {
   if (role === "admin") return null;
+  if (role === "homeroom" && !homeroomCanInputGradesInYear(academicYear)) {
+    return Response.json(
+      { error: "Input nilai wali kelas hanya untuk tahun pelajaran 2024/2025 dan 2025/2026. Pada periode ini wali kelas hanya dapat melihat nilai; pengisian nilai dilakukan guru pengampu mata pelajaran." },
+      { status: 403 },
+    );
+  }
   const learnerById = new Map((data.PESERTA_PERIODE ?? []).map((row) => [text(row.peserta_id), row]));
   const subjectByCode = new Map((data.MAPEL ?? []).map((row) => [text(row.kode_mapel), row]));
   const ptkId = entityId("PTK", userId);
@@ -92,7 +101,7 @@ export async function handleGradingAction(
       return Response.json({ error: "Peserta didik atau mata pelajaran tidak ditemukan." }, { status: 404 });
     }
 
-    const permissionError = gradePermissionError(data, session.role, session.userId, currentPeriodId, normalizedItems);
+    const permissionError = gradePermissionError(data, session.role, session.userId, currentPeriodId, period.academicYear, normalizedItems);
     if (permissionError) return permissionError;
 
     const changedAt = new Date().toISOString();
@@ -138,7 +147,7 @@ export async function handleGradingAction(
       return Response.json({ error: "Peserta didik atau mata pelajaran tidak ditemukan." }, { status: 404 });
     }
 
-    const permissionError = gradePermissionError(data, session.role, session.userId, currentPeriodId, normalizedItems);
+    const permissionError = gradePermissionError(data, session.role, session.userId, currentPeriodId, period.academicYear, normalizedItems);
     if (permissionError) return permissionError;
 
     const changedAt = new Date().toISOString();
@@ -165,7 +174,7 @@ export async function handleGradingAction(
     const tpIdValue = body.tpId || `DEMO-TP-${objectiveOrder}`;
     if (!studentId || !tpIdValue || body.score === undefined) return Response.json({ error: "Data nilai tidak lengkap." }, { status: 400 });
     if (!participantId) return Response.json({ error: "Peserta didik atau mata pelajaran tidak ditemukan." }, { status: 404 });
-    const permissionError = gradePermissionError(data, session.role, session.userId, currentPeriodId, [{ participantId, subjectCode }]);
+    const permissionError = gradePermissionError(data, session.role, session.userId, currentPeriodId, period.academicYear, [{ participantId, subjectCode }]);
     if (permissionError) return permissionError;
 
     const nilaiId = `NIL-${safeFragment(currentPeriodId)}-${safeFragment(participantId)}-${safeFragment(subjectCode)}-${safeFragment(tpIdValue)}`;

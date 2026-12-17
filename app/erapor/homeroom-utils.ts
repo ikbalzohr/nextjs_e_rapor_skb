@@ -14,6 +14,17 @@ function booleanFlag(value: unknown): boolean {
   return normalized === "true" || normalized === "1" || normalized === "ya";
 }
 
+// Batas tahun ajaran input nilai wali kelas (permintaan tutor
+// 2026-12-17): hak menginput nilai semua mapel rombelnya hanya untuk
+// pengisian nilai tahun pelajaran 2024/2025 dan 2025/2026. Di periode
+// lain (termasuk tahun berjalan) wali kelas hanya melihat nilai;
+// pengisian nilai lewat guru pengampu mapelnya.
+export const HOMEROOM_GRADE_ACADEMIC_YEARS = ["2024/2025", "2025/2026"] as const;
+
+export function homeroomCanInputGradesInYear(academicYear: string): boolean {
+  return (HOMEROOM_GRADE_ACADEMIC_YEARS as readonly string[]).includes(String(academicYear ?? "").trim());
+}
+
 // Wali kelas boleh menginput nilai semua mata pelajaran, tetapi hanya
 // untuk peserta didik yang terdaftar pada rombel binaannya di periode
 // sesi. Peserta tanpa rombel atau rombel wali kelas lain ditolak.

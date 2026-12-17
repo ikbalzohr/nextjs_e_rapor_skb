@@ -22,7 +22,7 @@ export type Student = {
   rombelId?: string;
   phase: string;
   gender: "L" | "P";
-  // Agama peserta didik (Islam/Kristen/Katolik/Hindu/Khonghucu, bawaan
+  // Agama peserta didik (Islam/Kristen/Katolik/Hindu/Buddha/Khonghucu, bawaan
   // Islam); menentukan baris/mapel agama pada rapor, ledger, dan input
   // nilai. Diatur administrator di Data Master Peserta Didik.
   religion: string;

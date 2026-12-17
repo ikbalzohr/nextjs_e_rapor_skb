@@ -12,6 +12,7 @@ import { average, assignmentCoversGrade } from "./erapor/assignment-utils";
 import { buildCompetencyDescription, buildMergedCompetencyDescription, finalScore as computeFinalScore, type DescriptionPhase } from "./erapor/description";
 import EraporShell, { type AppToast } from "./erapor/erapor-shell";
 import { finalScoreScopes, finalScoreSubjects } from "./erapor/final-score-utils";
+import { homeroomCanInputGradesInYear } from "./erapor/homeroom-utils";
 import { suggestNextPeriod } from "./erapor/period-utils";
 import {
   PACKAGE_C_CHOICE_CATALOG,
@@ -27,6 +28,8 @@ import {
   normalizeReligion,
   phaseForClass,
   religionForSubjectCode,
+  compareStudentsByName,
+  sortStudentsByName,
 } from "./erapor/student-utils";
 import { defaultSettings, tpLabels } from "./erapor/static-data";
 import AttendanceView from "./erapor/views/attendance-view";
@@ -177,7 +180,10 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       })
       .then((payload) => {
         if (!active || !payload) return;
-        setStudents(payload.students ?? []);
+        // Daftar peserta selalu urut abjad A-Z (nama sama urut NISN)
+        // di semua tampilan: Input Nilai, Nilai Akhir, ledger, format
+        // impor Excel, Rapor & PDF, dan Data Master.
+        setStudents(sortStudentsByName(payload.students ?? []));
         setAttendanceBaseline(snapshotAttendance(payload.students ?? []));
         setStaff(payload.staff ?? []);
         setClassGroups(payload.classGroups ?? []);
@@ -329,8 +335,12 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   );
   const canManageTp = currentUser.role === "admin"
     || (currentUser.role === "teacher" && teacherCanInputActiveScope);
+  // Input nilai wali kelas dibatasi tahun pelajaran 2024/2025 dan
+  // 2025/2026 (pengisian nilai lama); di periode lain wali kelas hanya
+  // melihat nilai rombelnya, pengisian lewat guru pengampu.
+  const homeroomGradeYearAllowed = homeroomCanInputGradesInYear(loadedPeriod.academicYear);
   const canInputActiveScope = canManageTp
-    || (currentUser.role === "homeroom" && classGroups.some((group) =>
+    || (currentUser.role === "homeroom" && homeroomGradeYearAllowed && classGroups.some((group) =>
       group.program === effectiveProgram
         && (group.className === effectiveGrade || group.className === group.program),
     ));
@@ -551,7 +561,10 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         return false;
       }
       const payload = await response.json();
-      setStudents(payload.students ?? []);
+      // Daftar peserta selalu urut abjad A-Z (nama sama urut NISN)
+        // di semua tampilan: Input Nilai, Nilai Akhir, ledger, format
+        // impor Excel, Rapor & PDF, dan Data Master.
+        setStudents(sortStudentsByName(payload.students ?? []));
       setAttendanceBaseline(snapshotAttendance(payload.students ?? []));
       setStaff(payload.staff ?? []);
       setClassGroups(payload.classGroups ?? []);
@@ -1268,7 +1281,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         }
         const religion = normalizeReligion(rawReligion);
         if (religion === null) {
-          importError = `Baris ${index + 2}: agama "${rawReligion}" tidak dikenal. Pilihan agama: Islam, Kristen, Katolik, Hindu, Khonghucu. Impor dibatalkan, perbaiki file lalu coba lagi.`;
+          importError = `Baris ${index + 2}: agama "${rawReligion}" tidak dikenal. Pilihan agama: Islam, Kristen, Katolik, Hindu, Buddha, Khonghucu. Impor dibatalkan, perbaiki file lalu coba lagi.`;
           return;
         }
         seenNisn.add(cleanNisn);
@@ -1522,11 +1535,11 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           && student.className === effectiveImportGrade
           // Format Excel mapel agama hanya memuat peserta beragama itu.
           && (!importSubjectReligion || (student.religion || "Islam") === importSubjectReligion))
-        .sort((a, b) => a.name.localeCompare(b.name, "id-ID"))
+        .sort(compareStudentsByName)
     : [];
   const canInputImport = Boolean(effectiveImportGroup && effectiveImportSubjectCode) && (
     currentUser.role === "admin"
-    || currentUser.role === "homeroom"
+    || (currentUser.role === "homeroom" && homeroomGradeYearAllowed)
     || (currentUser.role === "teacher" && assignments.some((assignment) =>
       assignment.subjectCode === effectiveImportSubjectCode
         && effectiveImportGroup
@@ -1582,7 +1595,9 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
           reportLocked={reportLock.locked}
           canInput={canInputImport}
           scopeNote={currentUser.role === "homeroom"
-            ? "Wali kelas dapat menginput semua mata pelajaran untuk peserta didik rombel binaannya, termasuk periode tahun ajaran sebelumnya yang dipilih saat login."
+            ? homeroomGradeYearAllowed
+              ? "Wali kelas dapat menginput semua mata pelajaran untuk peserta didik rombel binaannya pada tahun pelajaran 2024/2025 dan 2025/2026."
+              : "Input nilai wali kelas hanya untuk tahun pelajaran 2024/2025 dan 2025/2026. Pada periode ini wali kelas hanya dapat melihat nilai; pengisian nilai dilakukan guru pengampu mata pelajaran."
             : currentUser.role === "teacher"
               ? "Guru pengampu hanya dapat menyimpan nilai mata pelajaran penugasannya."
               : "Administrator dapat menginput nilai rombel mana pun pada periode kerja."}
@@ -1610,6 +1625,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       programAverage={programAverage}
       currentUserRole={currentUser.role}
       canInputActiveScope={canInputActiveScope}
+      homeroomGradeYearRestricted={currentUser.role === "homeroom" && !homeroomGradeYearAllowed}
       reportLocked={reportLock.locked}
       scopeNote={activeSubjectReligion
         ? `Daftar hanya menampilkan peserta didik beragama ${activeSubjectReligion}; peserta didik agama lain mengisi nilai pada mata pelajaran agamanya masing-masing.`
@@ -1845,7 +1861,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       ? student.rombelId === group.rombelId
       : student.program === group.program
         && (student.className === group.className || group.className === group.program))
-    .sort((a, b) => a.name.localeCompare(b.name, "id-ID"));
+    .sort(compareStudentsByName);
 
   const selectedGroup = classGroups.find(
     (group) => group.rombelId && group.rombelId === selectedStudent.rombelId,
@@ -1968,6 +1984,11 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       semester={loadedPeriod.semester}
       rombelLabel={effectiveLedgerGroup ? groupLabel(effectiveLedgerGroup) : "-"}
       homeroomTeacher={effectiveLedgerGroup?.homeroomTeacher ?? ""}
+      homeroomNip={staff.find((item) => item.id === effectiveLedgerGroup?.homeroomUserId)?.nip ?? ""}
+      principalName={settings.principalName}
+      principalNip={settings.principalNip}
+      reportPlace={settings.reportPlace}
+      reportDate={settings.reportDate}
       columns={ledgerData.columns}
       rows={ledgerData.rows}
       hiddenCount={ledgerData.hiddenCount}
@@ -1990,7 +2011,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       && (student.className === scope.grade
         || (scope.program === "Paket A" && student.className === "Paket A"
           && student.phase === phaseForClass(scope.program, scope.grade))))
-    .sort((a, b) => a.name.localeCompare(b.name, "id-ID"));
+    .sort(compareStudentsByName);
   const effectiveFinalScoreScope = finalScoreScopeOptions.find((scope) => scope.key === finalScoreScopeKey)
     ?? finalScoreScopeOptions.find((scope) => studentsInFinalScoreScope(scope).length > 0)
     ?? finalScoreScopeOptions[0];
@@ -2051,6 +2072,11 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       semester={loadedPeriod.semester}
       scopeLabel={effectiveFinalScoreScope?.label ?? "-"}
       teacherName={currentUser.name}
+      teacherNip={staff.find((item) => item.id === currentUser.id)?.nip ?? ""}
+      principalName={settings.principalName}
+      principalNip={settings.principalNip}
+      reportPlace={settings.reportPlace}
+      reportDate={settings.reportDate}
       isAdmin={currentUser.role === "admin"}
       columns={finalScoreData.columns}
       rows={finalScoreData.rows}

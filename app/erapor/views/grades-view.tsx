@@ -42,6 +42,9 @@ type Props = {
   programAverage: number;
   currentUserRole: AppRole;
   canInputActiveScope: boolean;
+  // Wali kelas di luar tahun pelajaran 2024/2025 dan 2025/2026 hanya
+  // melihat nilai rombelnya (kotak nilai nonaktif), tidak menginput.
+  homeroomGradeYearRestricted?: boolean;
   reportLocked: boolean;
   // Keterangan lingkup tambahan, mis. daftar peserta disaring mengikuti
   // agama pada mata pelajaran agama.
@@ -80,6 +83,7 @@ export default function GradesView({
   programAverage,
   currentUserRole,
   canInputActiveScope,
+  homeroomGradeYearRestricted = false,
   reportLocked,
   scopeNote,
   activeObjectives,
@@ -106,6 +110,7 @@ export default function GradesView({
   // Pencarian nama / NISN di sisi klien; hanya memfilter baris yang
   // ditampilkan, tidak mengubah data maupun alur simpan nilai.
   const query = studentQuery.trim().toLowerCase();
+  const canViewStudents = canInputActiveScope || homeroomGradeYearRestricted;
   const visibleStudents = query
     ? programStudents.filter((student) =>
         student.name.toLowerCase().includes(query) || student.nisn.toLowerCase().includes(query),
@@ -180,7 +185,11 @@ export default function GradesView({
           </div>
         </div>
 
-        {currentUserRole !== "admin" && !canInputActiveScope ? (
+        {homeroomGradeYearRestricted ? (
+          <Notice icon={<LockKeyhole size={17} />} tone="gold" title="Wali kelas hanya melihat nilai pada periode ini" className="m-5">
+            Input nilai wali kelas hanya untuk tahun pelajaran 2024/2025 dan 2025/2026. Pada periode ini nilai rombel binaan dapat dilihat, dan pengisian nilai dilakukan guru pengampu mata pelajaran.
+          </Notice>
+        ) : currentUserRole !== "admin" && !canInputActiveScope ? (
           <EmptyState
             icon={<LockKeyhole size={22} />}
             title={currentUserRole === "homeroom" ? "Kelas di luar rombel binaan" : "Mapel tidak termasuk penugasan"}
@@ -202,7 +211,7 @@ export default function GradesView({
           </div>
         ) : null}
 
-        {canInputActiveScope && programStudents.length ? (
+        {canViewStudents && programStudents.length ? (
           <div className="flex flex-col gap-2 border-b border-app-border px-5 py-3 md:flex-row md:items-center md:justify-between md:px-6">
             <Field label="Cari warga belajar" className="w-full md:max-w-sm">
               <TextInput
@@ -220,7 +229,7 @@ export default function GradesView({
           </div>
         ) : null}
 
-        {canInputActiveScope && programStudents.length ? (
+        {canViewStudents && programStudents.length ? (
           <TableShell>
             {/* Lebar minimum tabel mengikuti jumlah TP: kotak input nilai
                 dipertahankan besar (kolom TP/ASAS min. 104px) dan tabel
@@ -294,7 +303,7 @@ export default function GradesView({
           </TableShell>
         ) : null}
 
-        {canInputActiveScope && programStudents.length > 0 && !visibleStudents.length ? (
+        {canViewStudents && programStudents.length > 0 && !visibleStudents.length ? (
           <EmptyState
             icon={<Users size={22} />}
             title="Tidak ada warga belajar yang cocok"

@@ -7,8 +7,9 @@
 // semua peserta dianggap Islam, admin menetapkan agama yang sesuai untuk
 // peserta non-Muslim yang jumlahnya sedikit). Baris agama di rapor
 // mengikuti agama peserta: mapel PABP untuk Islam dan mapel agama
-// masing-masing untuk Kristen, Katolik, Hindu, dan Khonghucu.
-export const RELIGIONS = ["Islam", "Kristen", "Katolik", "Hindu", "Khonghucu"] as const;
+// masing-masing untuk Kristen, Katolik, Hindu, Buddha (ditambah atas
+// permintaan tutor 2026-12-17), dan Khonghucu.
+export const RELIGIONS = ["Islam", "Kristen", "Katolik", "Hindu", "Buddha", "Khonghucu"] as const;
 export type Religion = (typeof RELIGIONS)[number];
 export const DEFAULT_RELIGION: Religion = "Islam";
 
@@ -24,6 +25,7 @@ const RELIGION_SUBJECT_SUFFIX: Record<Religion, string> = {
   Kristen: "PAKR",
   Katolik: "PAKT",
   Hindu: "PAHI",
+  Buddha: "PABU",
   Khonghucu: "PAKH",
 };
 
@@ -50,6 +52,25 @@ export function religionForSubjectCode(code: string): Religion | null {
 
 export function isReligionSubjectCode(code: string): boolean {
   return religionForSubjectCode(code) !== null;
+}
+
+/**
+ * Urutan abjad daftar peserta didik (permintaan tutor 2026-12-17):
+ * nama A-Z tidak peka huruf besar/kecil, nama yang sama diurutkan NISN.
+ * Dipakai semua daftar peserta (Input Nilai, Nilai Akhir, ledger,
+ * format impor Excel, Rapor & PDF, Data Master) supaya urutannya sama
+ * di mana-mana dan mudah dicari saat menginput nilai.
+ */
+export function compareStudentsByName(
+  a: { name: string; nisn?: string },
+  b: { name: string; nisn?: string },
+): number {
+  return a.name.localeCompare(b.name, "id-ID", { sensitivity: "base" })
+    || String(a.nisn ?? "").localeCompare(String(b.nisn ?? ""));
+}
+
+export function sortStudentsByName<T extends { name: string; nisn?: string }>(students: T[]): T[] {
+  return [...students].sort(compareStudentsByName);
 }
 
 // Kelas yang sah per program. Form Tambah/Edit Peserta Didik memakai

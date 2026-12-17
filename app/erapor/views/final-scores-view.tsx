@@ -6,6 +6,7 @@ import { Field, SelectInput } from "../../components/ui/controls";
 import { PageHeader, Stack } from "../../components/ui/surfaces";
 import { formatPrintFinalScore } from "../description";
 import { ledgerAbbreviationLegend, ledgerShortLabel } from "../report-utils";
+import SignatureBlock from "../signature-block";
 import type { FinalScoreScope, FinalScoreSubject } from "../final-score-utils";
 
 export type FinalScoreStudentRow = {
@@ -30,6 +31,11 @@ type Props = {
   semester: number;
   scopeLabel: string;
   teacherName: string;
+  teacherNip?: string;
+  principalName?: string;
+  principalNip?: string;
+  reportPlace?: string;
+  reportDate?: string;
   isAdmin: boolean;
   columns: FinalScoreSubject[];
   rows: FinalScoreStudentRow[];
@@ -49,6 +55,11 @@ export default function FinalScoresView({
   semester,
   scopeLabel,
   teacherName,
+  teacherNip,
+  principalName,
+  principalNip,
+  reportPlace,
+  reportDate,
   isAdmin,
   columns,
   rows,
@@ -233,6 +244,16 @@ export default function FinalScoresView({
               Nilai akhir adalah rata-rata nilai TP yang dinilai ditambah ASAS sebagai komponen ke-7, dibulatkan seperti cetakan rapor. Tanda “-” berarti belum ada nilai, atau mata pelajaran agama itu bukan agama peserta didik.
               {abbreviationLegend ? ` ${abbreviationLegend}` : ""}
             </p>
+            <SignatureBlock
+              leftLabel="Pengampu Mata Pelajaran"
+              leftName={isAdmin ? "" : teacherName}
+              leftNip={isAdmin ? "" : teacherNip}
+              schoolName={schoolName}
+              principalName={principalName}
+              principalNip={principalNip}
+              reportPlace={reportPlace}
+              reportDate={reportDate}
+            />
           </article>
         </div>
       )}

@@ -53,7 +53,7 @@ export function subjectDisplayName(code: string, name: string, gradeOrPhase?: st
 }
 
 // Baris agama mengikuti agama peserta didik (bawaan Islam): peserta
-// Islam memakai mapel PABP, peserta Kristen/Katolik/Hindu/Khonghucu
+// Islam memakai mapel PABP, peserta Kristen/Katolik/Hindu/Buddha/Khonghucu
 // memakai mapel agamanya masing-masing, sehingga rapor tidak pernah
 // menampilkan nilai agama lain. Nama baris memakai nama lengkap per
 // agama ("Pendidikan Agama Islam dan Budi Pekerti", dst.) agar sejajar
@@ -223,6 +223,7 @@ const LEDGER_SHORT_LABELS: Record<string, string> = {
   PAKR: "Agama Kristen",
   PAKT: "Agama Katolik",
   PAHI: "Agama Hindu",
+  PABU: "Agama Buddha",
   PAKH: "Agama Khong\u00ADhucu",
   PP: "Panca\u00ADsila",
   PPKN: "Panca\u00ADsila",

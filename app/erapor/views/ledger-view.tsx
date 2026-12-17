@@ -6,6 +6,7 @@ import { Field, SelectInput } from "../../components/ui/controls";
 import { Notice, PageHeader, Stack } from "../../components/ui/surfaces";
 import { formatPrintFinalScore } from "../description";
 import { ledgerAbbreviationLegend, ledgerShortLabel } from "../report-utils";
+import SignatureBlock from "../signature-block";
 
 export type LedgerGroupOption = {
   rombelId: string;
@@ -35,6 +36,11 @@ type Props = {
   semester: number;
   rombelLabel: string;
   homeroomTeacher: string;
+  homeroomNip?: string;
+  principalName?: string;
+  principalNip?: string;
+  reportPlace?: string;
+  reportDate?: string;
   columns: LedgerColumn[];
   rows: LedgerStudentRow[];
   hiddenCount: number;
@@ -55,6 +61,11 @@ export default function LedgerView({
   semester,
   rombelLabel,
   homeroomTeacher,
+  homeroomNip,
+  principalName,
+  principalNip,
+  reportPlace,
+  reportDate,
   columns,
   rows,
   hiddenCount,
@@ -203,6 +214,16 @@ export default function LedgerView({
               Nilai akhir adalah rata-rata nilai TP yang dinilai ditambah ASAS sebagai komponen ke-7, dibulatkan seperti cetakan rapor. Tanda “-” berarti belum ada nilai atau mata pelajaran pilihan itu tidak diambil peserta didik.
               {abbreviationLegend ? ` ${abbreviationLegend}` : ""}
             </p>
+            <SignatureBlock
+              leftLabel="Wali Kelas"
+              leftName={homeroomTeacher && homeroomTeacher !== "Belum ditetapkan" ? homeroomTeacher : ""}
+              leftNip={homeroomNip}
+              schoolName={schoolName}
+              principalName={principalName}
+              principalNip={principalNip}
+              reportPlace={reportPlace}
+              reportDate={reportDate}
+            />
           </article>
         </div>
       )}

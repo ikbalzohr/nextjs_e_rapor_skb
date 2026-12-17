@@ -27,6 +27,7 @@ import {
   phaseForClassGroup,
   religionForSubjectCode,
   religionSubjectCode,
+  sortStudentsByName,
   validateStudentScope,
 } from "../app/erapor/student-utils.ts";
 import { startYearOptions, suggestNextPeriod, validateNewPeriod } from "../app/erapor/period-utils.ts";
@@ -36,7 +37,7 @@ import {
   rewriteObjectiveCode,
 } from "../app/erapor/module-utils.ts";
 import { excelTemplateHeaders, parseScoreCell, planExcelImport } from "../app/erapor/grade-import-utils.ts";
-import { homeroomCanGradeStudent } from "../app/erapor/homeroom-utils.ts";
+import { homeroomCanGradeStudent, homeroomCanInputGradesInYear } from "../app/erapor/homeroom-utils.ts";
 import {
   filterScoreMapsToSubjects,
   finalScoreScopes,
@@ -645,7 +646,7 @@ const khonghucuRow = curriculumForStudent({ program: "Paket A", phase: "B", clas
 check("agama_khonghucu_row", khonghucuRow.code === "A-PAKH" && khonghucuRow.name === "Pendidikan Agama Khonghucu dan Budi Pekerti", JSON.stringify(khonghucuRow));
 const defaultReligionRow = curriculumForStudent({ program: "Paket C", phase: "F", className: "XI", electiveSubjectCodes: [] })[0];
 check("agama_default_islam", defaultReligionRow.code === "C-PABP", JSON.stringify(defaultReligionRow));
-check("agama_normalize", normalizeReligion(" katolik ") === "Katolik" && normalizeReligion("") === "Islam" && normalizeReligion("Buddha") === null);
+check("agama_normalize", normalizeReligion(" katolik ") === "Katolik" && normalizeReligion("") === "Islam" && normalizeReligion(" buddha ") === "Buddha" && normalizeReligion("Sikh") === null);
 check("agama_subject_code", religionSubjectCode("Paket B", "Hindu") === "B-PAHI" && religionForSubjectCode("C-PAKT") === "Katolik" && religionForSubjectCode("C-BIND") === null);
 check("ledger_label_agama_kristen", eq(ledgerShortLabel({ code: "C-PAKR", name: "Pendidikan Agama Kristen dan Budi Pekerti" }), "Agama Kristen"));
 const mixedReligionColumns = ledgerColumnsForStudents([
@@ -667,7 +668,8 @@ check("kelas_valid_per_program", validateStudentScope({ program: "Paket B", clas
 check("kelas_invalid_rejected", validateStudentScope({ program: "Paket B", className: "X" }) !== null
   && validateStudentScope({ program: "Paket A", className: "VII" }) !== null
   && validateStudentScope({ program: "Paket C", className: "10" }) !== null);
-check("agama_invalid_rejected", validateStudentScope({ program: "Paket C", className: "X", religion: "Buddha" }) !== null);
+check("agama_invalid_rejected", validateStudentScope({ program: "Paket C", className: "X", religion: "Sikh" }) !== null
+  && validateStudentScope({ program: "Paket C", className: "X", religion: "Buddha" }) === null);
 check("fase_turunan_kelas", phaseForClass("Paket A", "II") === "A" && phaseForClass("Paket A", "VI") === "C"
   && phaseForClass("Paket B", "IX") === "D" && phaseForClass("Paket C", "X") === "E"
   && phaseForClass("Paket C", "XII") === "F" && phaseForClass("Paket B", "X") === "");
@@ -731,6 +733,29 @@ check(
     && eq(Object.keys(filteredStudent.asasMap).join(","), "C-SEJMIN"),
   JSON.stringify(filteredStudent),
 );
+
+// Permintaan tutor 2026-12-17: urutan abjad peserta, agama Buddha, dan
+// batas tahun ajaran input nilai wali kelas.
+const buddhaRow = curriculumForStudent({ program: "Paket C", phase: "E", className: "X", religion: "Buddha" })[0];
+check("agama_buddha_row", buddhaRow.code === "C-PABU" && buddhaRow.name === "Pendidikan Agama Buddha dan Budi Pekerti", JSON.stringify(buddhaRow));
+check("agama_buddha_subject_code", religionSubjectCode("Paket A", "Buddha") === "A-PABU"
+  && religionSubjectCode("Paket B", "Buddha") === "B-PABU"
+  && religionForSubjectCode("C-PABU") === "Buddha");
+check("ledger_label_agama_buddha", eq(ledgerShortLabel({ code: "C-PABU", name: "Pendidikan Agama Buddha dan Budi Pekerti" }), "Agama Buddha"));
+check("mulok_paket_c_rows", curriculumForStudent({ program: "Paket C", phase: "E", className: "X" }).some((row) => row.code === "C-MULOK")
+  && curriculumForStudent({ program: "Paket C", phase: "F", className: "XII", electiveSubjectCodes: [] }).some((row) => row.code === "C-MULOK"));
+const sortedNames = sortStudentsByName([
+  { name: "SAHABUDIN IP JA'APAR", nisn: "3888956614" },
+  { name: "muaz a piantae", nisn: "0131244419" },
+  { name: "JASMANI HARUNA", nisn: "3816419746" },
+  { name: "Muaz A Piantae", nisn: "0011111111" },
+]).map((student) => student.nisn);
+check("peserta_urut_abjad", eq(sortedNames.join(","), "3816419746,0011111111,0131244419,3888956614"), sortedNames.join(","));
+check("wali_kelas_batas_tahun_ajaran", homeroomCanInputGradesInYear("2024/2025")
+  && homeroomCanInputGradesInYear("2025/2026")
+  && !homeroomCanInputGradesInYear("2026/2027")
+  && !homeroomCanInputGradesInYear("2023/2024")
+  && !homeroomCanInputGradesInYear(""));
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

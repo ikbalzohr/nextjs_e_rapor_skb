@@ -215,6 +215,8 @@ button:disabled {
 .ledger-table tfoot td { font-weight: 700; background: #eef3f5; }
 .ledger-table tfoot td:first-child { text-align: right; }
 .ledger-footnote { margin: 10px 0 0; font-size: 10px; line-height: 1.5; color: #5f6e77; }
+/* Blok tanda tangan cetakan Nilai Akhir/Ledger: hanya untuk cetak. */
+.ledger-signature { display: none; }
 
 @page { size: A4 portrait; margin: 8mm; }
 @page ledger { size: A4 landscape; margin: 8mm; }
@@ -240,6 +242,11 @@ button:disabled {
   .ledger-table-dense th { font-size: 6.5pt; }
   .ledger-table th, .ledger-table td { padding: 3px 2px; }
   .ledger-table tr { break-inside: avoid; }
+  .ledger-signature { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin-top: 8mm; font-size: 9pt; text-align: center; break-inside: avoid; }
+  .ledger-signature > div { display: flex; flex-direction: column; min-height: 32mm; }
+  .ledger-signature span:nth-child(2) { margin-top: 1mm; }
+  .ledger-signature b { margin-top: 16mm; font-weight: 600; }
+  .ledger-signature small { margin-top: 1mm; font-size: 8pt; }
 }
 
 

@@ -202,7 +202,7 @@ export async function handleStudentAction(
           return Response.json({ error: scopeError }, { status: 400 });
         }
       } else if (student.religion !== undefined && normalizeReligion(student.religion) === null) {
-        return Response.json({ error: `Agama "${text(student.religion).trim()}" tidak dikenal. Pilihan agama: Islam, Kristen, Katolik, Hindu, Khonghucu.` }, { status: 400 });
+        return Response.json({ error: `Agama "${text(student.religion).trim()}" tidak dikenal. Pilihan agama: Islam, Kristen, Katolik, Hindu, Buddha, Khonghucu.` }, { status: 400 });
       }
       student.program = program as typeof student.program;
       student.className = className;
