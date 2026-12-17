@@ -487,8 +487,11 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         }
       }
       return response.ok;
-    } catch {
+    } catch (error) {
       setSyncState("error");
+      lastPersistErrorRef.current = error instanceof Error && error.message
+        ? `Koneksi ke server gagal: ${error.message}`
+        : "Koneksi ke server gagal. Periksa jaringan lalu coba lagi.";
       return false;
     }
   };
@@ -513,8 +516,11 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         lastPersistErrorRef.current = typeof data?.error === "string" && data.error ? data.error : null;
       }
       return { ok: response.ok, data };
-    } catch {
+    } catch (error) {
       setSyncState("error");
+      lastPersistErrorRef.current = error instanceof Error && error.message
+        ? `Koneksi ke server gagal: ${error.message}`
+        : "Koneksi ke server gagal. Periksa jaringan lalu coba lagi.";
       return { ok: false, data: null };
     }
   };

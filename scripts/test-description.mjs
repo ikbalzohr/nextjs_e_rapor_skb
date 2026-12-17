@@ -22,13 +22,14 @@ import {
 import {
   isValidClassGroupScope,
   normalizeReligion,
+  classifyNisnSave,
   phaseForClass,
   phaseForClassGroup,
   religionForSubjectCode,
   religionSubjectCode,
   validateStudentScope,
 } from "../app/erapor/student-utils.ts";
-import { suggestNextPeriod, validateNewPeriod } from "../app/erapor/period-utils.ts";
+import { startYearOptions, suggestNextPeriod, validateNewPeriod } from "../app/erapor/period-utils.ts";
 import {
   nextModuleOrder,
   renumberedModuleOrders,
@@ -667,6 +668,16 @@ check("fase_turunan_kelas", phaseForClass("Paket A", "II") === "A" && phaseForCl
   && phaseForClass("Paket C", "XII") === "F" && phaseForClass("Paket B", "X") === "");
 check("rombel_gabungan_valid", isValidClassGroupScope("Paket A", "Paket A") && phaseForClassGroup("Paket A", "Paket A") === "A-C"
   && isValidClassGroupScope("Paket C", "XI") && !isValidClassGroupScope("Paket B", "X"));
+// Pilihan tahun dropdown Tambah Periode mencakup tahun berikutnya dan
+// tidak membuka rentang yang tidak masuk akal.
+const yearOptions = startYearOptions(seedPeriods, 2026);
+check("period_year_options", yearOptions.includes(2028) && yearOptions[0] === 2023 && yearOptions[yearOptions.length - 1] === 2033, yearOptions.join(","));
+// NISN peserta lama yang belum terdaftar di periode kerja didaftarkan
+// (enroll), bukan ditolak duplikat; duplikat hanya bila sudah terdaftar.
+check("nisn_enroll_existing", classifyNisnSave({ ownerExists: true, ownerEnrolledInPeriod: false, sameStudent: false }) === "enroll");
+check("nisn_duplicate_enrolled", classifyNisnSave({ ownerExists: true, ownerEnrolledInPeriod: true, sameStudent: false }) === "duplicate");
+check("nisn_new_and_edit", classifyNisnSave({ ownerExists: false, ownerEnrolledInPeriod: false, sameStudent: false }) === "new"
+  && classifyNisnSave({ ownerExists: true, ownerEnrolledInPeriod: true, sameStudent: true }) === "edit");
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

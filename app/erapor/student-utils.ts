@@ -127,3 +127,23 @@ export function isValidClassGroupScope(program: string, className: string): bool
   const grade = String(className ?? "").trim();
   return grade === program || isValidProgramClass(program, grade);
 }
+
+/**
+ * Klasifikasi simpan peserta berdasarkan NISN: peserta yang sudah ada di
+ * data master tetapi belum terdaftar pada periode kerja harus DIDAFTARKAN
+ * ke periode itu (enroll), bukan ditolak sebagai duplikat — daftar Data
+ * Master hanya menampilkan peserta periode kerja, jadi admin tidak bisa
+ * melihat bahwa NISN itu sudah ada di periode lain. Duplikat hanya bila
+ * peserta yang sama sudah terdaftar pada periode kerja dan disimpan
+ * sebagai peserta baru (tanpa id).
+ */
+export type NisnSaveKind = "new" | "edit" | "enroll" | "duplicate";
+export function classifyNisnSave(input: {
+  ownerExists: boolean;
+  ownerEnrolledInPeriod: boolean;
+  sameStudent: boolean;
+}): NisnSaveKind {
+  if (!input.ownerExists) return "new";
+  if (input.sameStudent) return "edit";
+  return input.ownerEnrolledInPeriod ? "duplicate" : "enroll";
+}

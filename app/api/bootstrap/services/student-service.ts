@@ -6,6 +6,7 @@
   type DriveOperation,
 } from "../../../../db/database";
 import {
+  classifyNisnSave,
   isValidProgramClass,
   normalizeReligion,
   phaseForClass,
@@ -149,8 +150,27 @@ export async function handleStudentAction(
       const nisn = text(student.nisn).trim();
       if (!nisn) continue;
       const owner = (data.PESERTA_DIDIK ?? []).find((row) => text(row.nisn).trim() === nisn);
-      if (owner && (!student.id || numericId(owner.peserta_id) !== student.id)) {
-        return Response.json({ error: `NISN sudah terdaftar atas nama ${text(owner.nama_lengkap)}.` }, { status: 409 });
+      const ownerEnrolled = owner
+        ? (data.PESERTA_PERIODE ?? []).some((row) => text(row.peserta_id) === text(owner.peserta_id))
+        : false;
+      const kind = classifyNisnSave({
+        ownerExists: Boolean(owner),
+        ownerEnrolledInPeriod: ownerEnrolled,
+        sameStudent: Boolean(owner && student.id && numericId(owner.peserta_id) === student.id),
+      });
+      if (kind === "duplicate" && owner) {
+        return Response.json({ error: `NISN sudah terdaftar atas nama ${text(owner.nama_lengkap)} pada periode ini.` }, { status: 409 });
+      }
+      if (kind === "enroll" && owner) {
+        // Peserta sudah ada di data master (mis. dari Dapodik tahun lalu)
+        // tetapi belum terdaftar pada periode kerja: daftarkan peserta
+        // yang sama ke periode ini, jangan buat duplikat dan jangan
+        // ditolak. Identitas master yang tersimpan dipertahankan;
+        // program/kelas/status mengikuti isian formulir.
+        student.id = numericId(owner.peserta_id);
+        student.name = text(owner.nama_lengkap) || student.name;
+        student.gender = (text(owner.jenis_kelamin) === "P" ? "P" : "L") as typeof student.gender;
+        student.religion = student.religion ?? text(owner.agama) ?? undefined;
       }
     }
   }
@@ -196,21 +216,31 @@ export async function handleStudentAction(
   }
 
   const operations: DriveOperation[] = [];
-  // Impor CSV tidak boleh menimpa siswa yang sudah ada: baris dengan NISN
-  // yang sudah terdaftar dilewati, supaya kehadiran dan catatan wali kelas
-  // siswa lama tidak pernah tertimpa nilai kosong dari payload impor.
+  // Impor CSV tidak boleh menimpa siswa yang sudah terdaftar pada periode
+  // ini: barisnya dilewati, supaya kehadiran dan catatan wali kelas siswa
+  // lama tidak pernah tertimpa nilai kosong dari payload impor.
   // Pemeriksaan ganda (data periode + batch ini) menangani duplikat di
   // dalam file yang sama.
   let skipped = 0;
   const seenNisn = new Set<string>();
+  const enrolledIds = new Set((data.PESERTA_PERIODE ?? []).map((row) => text(row.peserta_id)));
   for (const student of incoming) {
     if (body.action === "import" && student.nisn) {
-      const alreadyRegistered = (data.PESERTA_DIDIK ?? []).some((row) => text(row.nisn) === student.nisn);
-      if (alreadyRegistered || seenNisn.has(student.nisn)) {
+      const owner = (data.PESERTA_DIDIK ?? []).find((row) => text(row.nisn) === student.nisn);
+      // Dilewati hanya bila sudah terdaftar pada periode ini; peserta
+      // lama dari periode lain didaftarkan ke periode ini (identitas
+      // master dipertahankan), bukan dilewati diam-diam.
+      if ((owner && enrolledIds.has(text(owner.peserta_id))) || seenNisn.has(student.nisn)) {
         skipped += 1;
         continue;
       }
       seenNisn.add(student.nisn);
+      if (owner) {
+        student.id = numericId(owner.peserta_id);
+        student.name = text(owner.nama_lengkap) || student.name;
+        student.gender = (text(owner.jenis_kelamin) === "P" ? "P" : "L") as typeof student.gender;
+        student.religion = student.religion ?? text(owner.agama) ?? undefined;
+      }
     }
     const result = upsertStudentOperations(student, data, currentPeriodId);
     operations.push(...result.operations);

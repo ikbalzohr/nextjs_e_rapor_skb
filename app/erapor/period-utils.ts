@@ -76,3 +76,19 @@ export function suggestNextPeriod(existing: ExistingPeriod[]): { startYear: numb
     ? { startYear: latest.startYear, semester: 2 }
     : { startYear: latest.startYear + 1, semester: 1 };
 }
+
+// Pilihan tahun mulai untuk dropdown formulir Tambah Periode (bukan
+// ketik bebas): dari dua tahun sebelum periode/tahun berjalan paling
+// awal sampai enam tahun sesudah yang paling akhir, supaya tahun ajaran
+// berikutnya selalu tersedia tanpa membuka rentang yang tidak masuk akal.
+export function startYearOptions(existing: ExistingPeriod[], currentYear = new Date().getFullYear()): number[] {
+  const years = existing
+    .map((period) => /^\d{4}/.exec(period.academicYear)?.[0])
+    .filter((year): year is string => Boolean(year))
+    .map(Number);
+  const earliest = Math.min(currentYear, ...years);
+  const latest = Math.max(currentYear, ...years);
+  const options: number[] = [];
+  for (let year = earliest - 2; year <= latest + 6; year += 1) options.push(year);
+  return options;
+}

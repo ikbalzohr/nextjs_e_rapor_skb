@@ -107,8 +107,9 @@ export async function handleAdminAction(
   if (body.action === "upsertStaff" && body.staff) {
     const nip = (body.staff.nip ?? "").replace(/\s/g, "");
     const birthYear = (body.staff.birthYear ?? "").trim();
-    if (birthYear && !/^\d{4}$/.test(birthYear)) {
-      return Response.json({ error: "Tahun lahir harus terdiri dari 4 digit atau dikosongkan." }, { status: 400 });
+    const currentYear = new Date().getFullYear();
+    if (birthYear && (!/^\d{4}$/.test(birthYear) || Number(birthYear) < currentYear - 80 || Number(birthYear) > currentYear - 15)) {
+      return Response.json({ error: `Tahun lahir harus antara ${currentYear - 80} dan ${currentYear - 15}, atau dikosongkan.` }, { status: 400 });
     }
     const existingId = body.staff.id ? rowId(data.PTK ?? [], "ptk_id", body.staff.id) : "";
     const numeric = existingId ? numericId(existingId) : nextNumericId(data.PTK ?? [], "ptk_id");
@@ -739,9 +740,12 @@ export async function handleAdminAction(
   // satuan. Salin peserta mengambil peserta terdaftar apa adanya (kelas,
   // fase, rombel, status, mapel pilihan sama) tanpa nilai, kehadiran,
   // catatan, ekstrakurikuler, dan deskripsi kokurikuler.
-  // Baris PERIODE ditulis TERAKHIR: bila penulisan salinan gagal di tengah
-  // jalan, periode setengah jadi tidak pernah tampil di pemilih periode,
-  // dan baris salinan yang sempat tertulis dibersihkan kembali.
+  // Baris PERIODE ditulis PERTAMA: semua baris salinan ber-foreign-key ke
+  // periode(periode_id), jadi menulis salinan sebelum baris periodenya
+  // selalu ditolak database (23503) — itulah sebab tambah periode selalu
+  // gagal sinkronisasi. Bila penulisan salinan gagal di tengah jalan,
+  // baris periode dan salinan yang sempat tertulis dibersihkan kembali
+  // di blok catch, jadi periode setengah jadi tidak tertinggal.
   if (body.action === "createPeriod" && body.newPeriod) {
     const existingPeriods = (data.PERIODE ?? []).map((row) => ({
       academicYear: text(row.tahun_ajaran),
@@ -764,7 +768,19 @@ export async function handleAdminAction(
     const copyStudents = body.newPeriod.copyStudents === true;
     const newPeriodId = validation.periodId;
     const now = new Date().toISOString();
-    const operations: DriveOperation[] = [];
+    const operations: DriveOperation[] = [{
+      action: "upsert",
+      table: "PERIODE",
+      keys: ["periode_id"],
+      record: {
+        periode_id: newPeriodId,
+        tahun_ajaran: validation.academicYear,
+        semester: validation.semester,
+        label: validation.label,
+        aktif: false,
+        diubah_pada: now,
+      },
+    }];
     const copied = { subjects: 0, classGroups: 0, staff: 0, assignments: 0, homerooms: 0, students: 0, reportRows: 0 };
 
     const activeOnly = (rows: SheetRow[]) => rows.filter((row) => booleanValue(row.aktif));
@@ -958,20 +974,6 @@ export async function handleAdminAction(
         copied.students += 1;
       }
     }
-
-    operations.push({
-      action: "upsert",
-      table: "PERIODE",
-      keys: ["periode_id"],
-      record: {
-        periode_id: newPeriodId,
-        tahun_ajaran: validation.academicYear,
-        semester: validation.semester,
-        label: validation.label,
-        aktif: false,
-        diubah_pada: now,
-      },
-    });
 
     try {
       await runOperations(operations, operationContext);

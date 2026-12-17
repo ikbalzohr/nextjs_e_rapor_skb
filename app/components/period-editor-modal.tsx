@@ -3,8 +3,8 @@
 import { Check, X } from "lucide-react";
 import { DialogFrame } from "./ui/dialog";
 import { Button, Card } from "./ui/primitives";
-import { Field, SelectInput, TextInput } from "./ui/controls";
-import { validateNewPeriod } from "../erapor/period-utils";
+import { Field, SelectInput } from "./ui/controls";
+import { startYearOptions, validateNewPeriod } from "../erapor/period-utils";
 import type { PeriodRecord } from "../erapor/types";
 
 // Formulir Tambah Periode (tahun ajaran + semester baru). Periode baru
@@ -66,17 +66,18 @@ export default function PeriodEditorModal({
 
         <div className="grid max-h-[calc(90vh-150px)] gap-4 overflow-y-auto p-5 md:grid-cols-2 md:p-6">
           <Field
-            label="Tahun ajaran (tahun mulai)"
-            hint="Isi tahun mulai saja, contoh 2028 untuk tahun ajaran 2028/2029."
+            label="Tahun ajaran"
+            hint="Pilih tahun ajaran; periode berikutnya yang belum ada menjadi pilihan awal."
           >
-            <TextInput
-              inputMode="numeric"
-              maxLength={4}
+            <SelectInput
               value={editor.startYear}
-              onChange={(event) => onFieldChange("startYear", event.target.value.replace(/\D/g, "").slice(0, 4))}
-              placeholder="Contoh: 2028"
+              onChange={(event) => onFieldChange("startYear", event.target.value)}
               aria-invalid={!validation.ok}
-            />
+            >
+              {startYearOptions(periods).map((year) => (
+                <option key={year} value={year}>{year}/{year + 1}</option>
+              ))}
+            </SelectInput>
           </Field>
           <Field label="Semester">
             <SelectInput
