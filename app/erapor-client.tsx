@@ -296,7 +296,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
         .filter((item) => currentUser.role !== "teacher" || assignments.some((assignment) =>
           assignment.subjectCode === item.subjectCode && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
         ))
-        .map((item) => [item.subjectCode, { code: item.subjectCode, name: subjectDisplayName(item.subjectCode, item.subject, effectiveGrade) }]),
+        .map((item) => [item.subjectCode, { code: item.subjectCode, name: subjectDisplayName(item.subjectCode, item.subject, effectiveGrade, loadedPeriod.academicYear) }]),
     ).values(),
   );
   const masterSubjectOptions = subjects
@@ -304,7 +304,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     .filter((item) => currentUser.role !== "teacher" || assignments.some((assignment) =>
       assignment.subjectCode === item.code && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
     ))
-    .map((item) => ({ code: item.code, name: subjectDisplayName(item.code, item.name, effectiveGrade) }));
+    .map((item) => ({ code: item.code, name: subjectDisplayName(item.code, item.name, effectiveGrade, loadedPeriod.academicYear) }));
   const subjectOptions = atpSubjectOptions.length ? atpSubjectOptions : masterSubjectOptions;
   const effectiveSubjectCode = subjectOptions.some((item) => item.code === subjectCode)
     ? subjectCode
@@ -328,7 +328,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     description,
     jp: 0,
   }));
-  const activeSubjectName = subjectDisplayName(effectiveSubjectCode, activeModule?.subject ?? subjectOptions.find((item) => item.code === effectiveSubjectCode)?.name ?? "Mata Pelajaran", effectiveGrade);
+  const activeSubjectName = subjectDisplayName(effectiveSubjectCode, activeModule?.subject ?? subjectOptions.find((item) => item.code === effectiveSubjectCode)?.name ?? "Mata Pelajaran", effectiveGrade, loadedPeriod.academicYear);
   const teacherCanInputActiveScope = assignments.some((assignment) =>
     assignment.subjectCode === effectiveSubjectCode
       && assignmentCoversGrade(assignment, effectiveProgram, effectiveGrade),
@@ -1451,7 +1451,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       academicYear={loadedPeriod.academicYear}
       semester={loadedPeriod.semester}
       saving={saving}
-      modules={moduleOptions.map((item) => ({ moduleId: item.moduleId, moduleOrder: item.moduleOrder, moduleTitle: item.moduleTitle, subject: item.subject }))}
+      modules={moduleOptions.map((item) => ({ moduleId: item.moduleId, moduleOrder: item.moduleOrder, moduleTitle: item.moduleTitle, subject: activeSubjectName }))}
       onClose={() => setTpEditor(null)}
       onFieldChange={setTpEditorField}
       onSave={saveTpObjective}
@@ -1512,7 +1512,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
             && effectiveImportGroup
             && assignmentCoversGrade(assignment, effectiveImportGroup.program, effectiveImportGrade),
         ))
-        .map((item) => [item.subjectCode, { code: item.subjectCode, name: subjectDisplayName(item.subjectCode, item.subject, effectiveGrade) }]),
+        .map((item) => [item.subjectCode, { code: item.subjectCode, name: subjectDisplayName(item.subjectCode, item.subject, effectiveImportGrade, loadedPeriod.academicYear) }]),
     ).values(),
   );
   const effectiveImportSubjectCode = importSubjectOptions.some((item) => item.code === importSubjectCode)
@@ -1655,6 +1655,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       assignments={assignments}
       atpModules={atpModules}
       semester={loadedPeriod.semester}
+      academicYear={loadedPeriod.academicYear}
       onReportLockChange={updateReportLock}
     />
   );
@@ -1701,6 +1702,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       curriculumForStudent(
         student,
         subjects.filter((subject) => subject.isActive).map((subject) => subject.code),
+        loadedPeriod.academicYear,
       ),
       hiddenCodes,
     );
@@ -1837,7 +1839,10 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const availablePackageCChoices = PACKAGE_C_CHOICE_CATALOG.filter((choice) =>
     subjects.some((subject) => subject.isActive && subject.code === choice.code)
       || atpModules.some((module) => module.phase === "F" && module.subjectCode === choice.code),
-  );
+  ).map((choice) => ({
+    ...choice,
+    name: subjectDisplayName(choice.code, choice.name, "F", loadedPeriod.academicYear),
+  }));
   const selectedElectiveCount = selectedStudent.electiveSubjectCodes?.length ?? 0;
   const packageCChoiceValid = selectedElectiveCount >= 4 && selectedElectiveCount <= 5;
   const reportNeedsElectives = selectedStudent.program === "Paket C" && selectedStudent.phase === "F" && !packageCChoiceValid;
@@ -1871,7 +1876,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     const enrolled = students.filter((student) => student.rombelId === selectedGroup.rombelId);
     const offeredCodes = subjects.filter((subject) => subject.isActive).map((subject) => subject.code);
     const columns = ledgerColumnsForStudents(
-      enrolled.map((student) => curriculumForStudent(student, offeredCodes)),
+      enrolled.map((student) => curriculumForStudent(student, offeredCodes, loadedPeriod.academicYear)),
     );
     const scoredCodes = new Set<string>();
     for (const student of enrolled) {
@@ -1946,10 +1951,10 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
     const offeredCodes = subjects.filter((subject) => subject.isActive).map((subject) => subject.code);
     const hiddenCodes = hiddenReportRowCodes(reportRowVisibility, effectiveLedgerGroup.rombelId);
     const allColumns = ledgerColumnsForStudents(
-      groupStudents.map((student) => curriculumForStudent(student, offeredCodes)),
+      groupStudents.map((student) => curriculumForStudent(student, offeredCodes, loadedPeriod.academicYear)),
     );
     const columns = ledgerColumnsForStudents(
-      groupStudents.map((student) => curriculumForStudent(student, offeredCodes)),
+      groupStudents.map((student) => curriculumForStudent(student, offeredCodes, loadedPeriod.academicYear)),
       hiddenCodes,
     );
     const rows = groupStudents.map((student) => {
@@ -2018,7 +2023,7 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
   const finalScoreData = useMemo(() => {
     if (!effectiveFinalScoreScope) return { columns: [], rows: [] };
     const { program: scopeProgram, grade: scopeGrade } = effectiveFinalScoreScope;
-    const columns = finalScoreSubjects(assignments, scopeProgram, scopeGrade);
+    const columns = finalScoreSubjects(assignments, scopeProgram, scopeGrade, loadedPeriod.academicYear);
     const semesterName = loadedPeriod.semester === 1 ? "Ganjil" : "Genap";
     const scopePhase = phaseForClass(scopeProgram, scopeGrade);
     const objectivesForSubject = (code: string) => atpModules

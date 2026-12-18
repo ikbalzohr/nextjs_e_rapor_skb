@@ -116,8 +116,9 @@ export function analyzeStudentReport(
   student: Student,
   atpModules: AtpModuleRecord[],
   semester: number,
+  academicYear?: string,
 ): StudentReportAnalysis {
-  const subjects = curriculumForStudent(student);
+  const subjects = curriculumForStudent(student, [], academicYear);
   const missingSubjects = subjects.filter(
     (subject) => !reportSubjectHasScore(student, subject, atpModules, semester),
   );
@@ -141,9 +142,10 @@ export function buildReportReadinessMetrics(
   students: Student[],
   atpModules: AtpModuleRecord[],
   semester: number,
+  academicYear?: string,
 ): ReportReadinessMetrics {
   const analyses = new Map(
-    students.map((student) => [student.id, analyzeStudentReport(student, atpModules, semester)]),
+    students.map((student) => [student.id, analyzeStudentReport(student, atpModules, semester, academicYear)]),
   );
 
   const totalReports = students.length;
@@ -272,6 +274,7 @@ export function buildAssignmentProgressMetrics(
   students: Student[],
   atpModules: AtpModuleRecord[],
   semester: number,
+  academicYear?: string,
 ): AssignmentProgressMetric[] {
   const uniqueAssignments = dedupeAssignments(assignments);
 
@@ -308,7 +311,7 @@ export function buildAssignmentProgressMetrics(
     return {
       id: assignment.id,
       teacher: assignment.teacher,
-      subject: subjectDisplayName(assignment.subjectCode, assignment.subject, assignment.className),
+      subject: subjectDisplayName(assignment.subjectCode, assignment.subject, assignment.className, academicYear),
       subjectCode: assignment.subjectCode,
       program: assignment.program,
       className: assignment.className,

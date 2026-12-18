@@ -757,5 +757,51 @@ check("wali_kelas_batas_tahun_ajaran", homeroomCanInputGradesInYear("2024/2025")
   && !homeroomCanInputGradesInYear("2023/2024")
   && !homeroomCanInputGradesInYear(""));
 
+// Permintaan tutor 2026-12-18: Sejarah Paket C tahun ajaran lama
+// (2024/2025 dan 2025/2026) tampil "Sejarah Peminatan" di semua kelas,
+// tahun berjalan tetap Sejarah Wajib (X) / Sejarah Tingkat Lanjut
+// (XI/XII); rapor Fase F tahun lama satu baris gabungan, bukan dua
+// baris bernama sama.
+check("sejarah_peminatan_tahun_lama",
+  subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "X", "2025/2026") === "Sejarah Peminatan"
+  && subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "XI", "2024/2025") === "Sejarah Peminatan"
+  && subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "XII", "2025/2026") === "Sejarah Peminatan"
+  && subjectDisplayName("C-SEJIND", "Sejarah Wajib", "XI", "2025/2026") === "Sejarah Peminatan"
+  && subjectDisplayName("C-BIND", "Bahasa Indonesia", "X", "2025/2026") === "Bahasa Indonesia");
+check("sejarah_tahun_berjalan_tetap",
+  subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "X", "2026/2027") === "Sejarah Wajib"
+  && subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "XI", "2026/2027") === "Sejarah Tingkat Lanjut"
+  && subjectDisplayName("C-SEJIND", "Sejarah Wajib", "XI", "2026/2027") === "Sejarah Wajib"
+  && subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "X", "2027/2028") === "Sejarah Wajib");
+const faseEPeminatan = curriculumForStudent({ program: "Paket C", phase: "E", className: "X" }, [], "2025/2026");
+check("rapor_fase_e_sejarah_peminatan",
+  faseEPeminatan.filter((row) => row.name === "Sejarah Peminatan").length === 1
+  && faseEPeminatan.find((row) => row.code === "C-SEJMIN")?.name === "Sejarah Peminatan"
+  && !faseEPeminatan.some((row) => row.name === "Sejarah Wajib"));
+const faseFPeminatan = curriculumForStudent(
+  { program: "Paket C", phase: "F", className: "XI", electiveSubjectCodes: ["C-BIO", "C-EKO", "C-GEO", "C-SEJMIN"] },
+  offeredFaseF,
+  "2024/2025",
+);
+const peminatanRows = faseFPeminatan.filter((row) => row.name === "Sejarah Peminatan");
+check("rapor_fase_f_sejarah_peminatan_satu_baris",
+  peminatanRows.length === 1
+  && eq((peminatanRows[0].sourceCodes ?? []).join(","), "C-SEJIND,C-SEJMIN")
+  && !faseFPeminatan.some((row) => row.code === "C-SEJIND")
+  && !faseFPeminatan.some((row) => row.name === "Sejarah Tingkat Lanjut" || row.name === "Sejarah"),
+  JSON.stringify(faseFPeminatan.filter((row) => row.code.includes("SEJ"))));
+const faseFPeminatanNoChoice = curriculumForStudent(
+  { program: "Paket C", phase: "F", className: "XII", electiveSubjectCodes: [] },
+  offeredFaseF,
+  "2025/2026",
+);
+check("rapor_fase_f_peminatan_tanpa_pilihan",
+  faseFPeminatanNoChoice.filter((row) => row.name === "Sejarah Peminatan").length === 1);
+check("ledger_label_sejarah_peminatan",
+  eq(ledgerShortLabel({ code: "C-SEJMIN", name: "Sejarah Peminatan" }).replace(/\u00AD/g, ""), "Sejarah Peminatan"));
+check("nilai_akhir_sejarah_peminatan",
+  eq(finalScoreSubjects(tutorAssignments, "Paket C", "X", "2025/2026").map((subject) => subject.name).join("|"), "Ekonomi|Sejarah Peminatan")
+  && eq(finalScoreSubjects(tutorAssignments, "Paket C", "XI", "2024/2025").map((subject) => subject.name).join("|"), "Sejarah Peminatan"));
+
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

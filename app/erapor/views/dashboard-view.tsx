@@ -98,8 +98,8 @@ export default function DashboardView({
   const isTeacher = currentUser.role === "teacher";
   const isHomeroom = currentUser.role === "homeroom";
   const readiness = useMemo(
-    () => buildReportReadinessMetrics(students, atpModules, settings.semester),
-    [atpModules, settings.semester, students],
+    () => buildReportReadinessMetrics(students, atpModules, settings.semester, settings.academicYear),
+    [atpModules, settings.semester, settings.academicYear, students],
   );
 
   // Angka "Mapel Dipantau" di Ringkasan wali kelas harus sama dengan jumlah

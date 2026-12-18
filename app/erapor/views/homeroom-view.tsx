@@ -37,6 +37,7 @@ type Props = {
   assignments: AssignmentRecord[];
   atpModules: AtpModuleRecord[];
   semester: number;
+  academicYear: string;
   onReportLockChange: (locked: boolean) => void | Promise<void>;
 };
 
@@ -64,18 +65,19 @@ export default function HomeroomView({
   assignments,
   atpModules,
   semester,
+  academicYear,
   onReportLockChange,
 }: Props) {
   const [query, setQuery] = useState("");
 
   const readiness = useMemo(
-    () => buildReportReadinessMetrics(students, atpModules, semester),
-    [atpModules, semester, students],
+    () => buildReportReadinessMetrics(students, atpModules, semester, academicYear),
+    [atpModules, semester, academicYear, students],
   );
 
   const submissionMetrics = useMemo(
-    () => buildAssignmentProgressMetrics(assignments, students, atpModules, semester),
-    [assignments, atpModules, semester, students],
+    () => buildAssignmentProgressMetrics(assignments, students, atpModules, semester, academicYear),
+    [assignments, atpModules, semester, academicYear, students],
   );
 
   const filteredSubmissions = useMemo(() => {

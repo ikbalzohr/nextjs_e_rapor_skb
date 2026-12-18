@@ -18,7 +18,7 @@ import { Badge, Button, Card, EmptyState, cn } from "../../components/ui/primiti
 import { SearchInput, SelectInput } from "../../components/ui/controls";
 import { Notice, PageHeader, Stack } from "../../components/ui/surfaces";
 import { DataTable, TableShell, Toolbar } from "../../components/ui/table";
-import { subjectDisplayName } from "../report-utils";
+import { isSejarahPeminatanYear, subjectDisplayName } from "../report-utils";
 import { ProgramPill, StatusBadge } from "../status-ui";
 import type {
   AssignmentRecord,
@@ -299,7 +299,7 @@ export default function MasterView({
                   {filteredSubjects.map((item) => (
                     <tr key={item.id}>
                       <td><strong>{item.code}</strong></td>
-                      <td><strong>{item.name}</strong>{item.code === "C-SEJMIN" ? <small className="mt-1 block text-[11px] text-app-muted">Kelas X tampil sebagai Sejarah Wajib</small> : null}</td>
+                      <td><strong>{item.name}</strong>{item.code === "C-SEJMIN" || item.code === "C-SEJIND" ? <small className="mt-1 block text-[11px] text-app-muted">{isSejarahPeminatanYear(academicYear) ? `Tampil sebagai Sejarah Peminatan pada ${academicYear}` : item.code === "C-SEJMIN" ? "Kelas X tampil sebagai Sejarah Wajib" : null}</small> : null}</td>
                       <td><ProgramPill program={item.program} /></td>
                       <td><Badge variant="blue">Fase {item.phase}</Badge></td>
                       <td>{item.groupName}</td>
@@ -328,7 +328,7 @@ export default function MasterView({
                             {staff.filter((person) => person.isActive || person.id === item.teacherId).map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
                           </SelectInput>
                         </td>
-                        <td>{subjectDisplayName(item.subjectCode, item.subject, item.className)}</td>
+                        <td>{subjectDisplayName(item.subjectCode, item.subject, item.className, item.academicYear)}</td>
                         <td><ProgramPill program={item.program} /></td>
                         <td>{item.className}</td>
                         <td>{item.academicYear} - S{item.semester}</td>

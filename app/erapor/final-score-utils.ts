@@ -44,8 +44,9 @@ export type FinalScoreSubject = {
 
 /**
  * Mata pelajaran yang diampu pada satu lingkup program+kelas, unik per
- * kode, nama mengikuti aturan lingkup kelas (Kelas X C-SEJMIN tampil
- * "Sejarah Wajib"). Untuk administrator daftar penugasan yang masuk
+ * kode, nama mengikuti aturan lingkup kelas dan tahun ajaran (Kelas X
+ * C-SEJMIN tampil "Sejarah Wajib", tahun ajaran lama "Sejarah
+ * Peminatan"). Untuk administrator daftar penugasan yang masuk
  * adalah seluruh penugasan, jadi kolomnya seluruh mapel yang diampu
  * pada kelas itu.
  */
@@ -53,6 +54,7 @@ export function finalScoreSubjects(
   assignments: AssignmentRecord[],
   program: Program,
   grade: string,
+  academicYear?: string,
 ): FinalScoreSubject[] {
   const subjects = new Map<string, FinalScoreSubject>();
   for (const assignment of assignments) {
@@ -60,7 +62,7 @@ export function finalScoreSubjects(
     if (!subjects.has(assignment.subjectCode)) {
       subjects.set(assignment.subjectCode, {
         code: assignment.subjectCode,
-        name: subjectDisplayName(assignment.subjectCode, assignment.subject, grade),
+        name: subjectDisplayName(assignment.subjectCode, assignment.subject, grade, academicYear),
       });
     }
   }

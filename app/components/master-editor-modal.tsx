@@ -217,7 +217,7 @@ export default function MasterEditorModal({
                     onFieldChange("className", options[0]);
                   }
                 }}>
-                  {subjects.filter((item) => item.isActive).map((item) => <option value={item.id} key={item.id}>{item.code} - {subjectDisplayName(item.code, item.name, assignmentClassValue)}</option>)}
+                  {subjects.filter((item) => item.isActive).map((item) => <option value={item.id} key={item.id}>{item.code} - {subjectDisplayName(item.code, item.name, assignmentClassValue, academicYear)}</option>)}
                 </SelectInput>
               </Field>
               <Field label="Kelas / kelompok" className="md:col-span-2">
