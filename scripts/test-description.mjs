@@ -757,16 +757,18 @@ check("wali_kelas_batas_tahun_ajaran", homeroomCanInputGradesInYear("2024/2025")
   && !homeroomCanInputGradesInYear("2023/2024")
   && !homeroomCanInputGradesInYear(""));
 
-// Permintaan tutor 2026-12-18: Sejarah Paket C tahun ajaran lama
-// (2024/2025 dan 2025/2026) tampil "Sejarah Peminatan" di semua kelas,
-// tahun berjalan tetap Sejarah Wajib (X) / Sejarah Tingkat Lanjut
-// (XI/XII); rapor Fase F tahun lama satu baris gabungan, bukan dua
-// baris bernama sama.
+// Permintaan tutor 2026-12-18, ditegaskan 2026-12-23: Sejarah Paket C
+// tahun ajaran lama (2024/2025 dan 2025/2026) dua mapel terpisah —
+// "Sejarah Indonesia" (C-SEJIND, XI/XII) dan "Sejarah Peminatan"
+// (C-SEJMIN, X/XI/XII); tahun berjalan tetap Sejarah Wajib (X) /
+// Sejarah Tingkat Lanjut (XI/XII); rapor Fase F tahun lama dua baris
+// terpisah.
 check("sejarah_peminatan_tahun_lama",
   subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "X", "2025/2026") === "Sejarah Peminatan"
   && subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "XI", "2024/2025") === "Sejarah Peminatan"
   && subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "XII", "2025/2026") === "Sejarah Peminatan"
-  && subjectDisplayName("C-SEJIND", "Sejarah Wajib", "XI", "2025/2026") === "Sejarah Peminatan"
+  && subjectDisplayName("C-SEJIND", "Sejarah Wajib", "XI", "2025/2026") === "Sejarah Indonesia"
+  && subjectDisplayName("C-SEJIND", "Sejarah Wajib", "XII", "2024/2025") === "Sejarah Indonesia"
   && subjectDisplayName("C-BIND", "Bahasa Indonesia", "X", "2025/2026") === "Bahasa Indonesia");
 check("sejarah_tahun_berjalan_tetap",
   subjectDisplayName("C-SEJMIN", "Sejarah Tingkat Lanjut", "X", "2026/2027") === "Sejarah Wajib"
@@ -784,11 +786,16 @@ const faseFPeminatan = curriculumForStudent(
   "2024/2025",
 );
 const peminatanRows = faseFPeminatan.filter((row) => row.name === "Sejarah Peminatan");
-check("rapor_fase_f_sejarah_peminatan_satu_baris",
+const indonesiaRows = faseFPeminatan.filter((row) => row.name === "Sejarah Indonesia");
+check("rapor_fase_f_sejarah_indonesia_peminatan_terpisah",
   peminatanRows.length === 1
-  && eq((peminatanRows[0].sourceCodes ?? []).join(","), "C-SEJIND,C-SEJMIN")
-  && !faseFPeminatan.some((row) => row.code === "C-SEJIND")
-  && !faseFPeminatan.some((row) => row.name === "Sejarah Tingkat Lanjut" || row.name === "Sejarah"),
+  && peminatanRows[0].code === "C-SEJMIN"
+  && peminatanRows[0].groupName === "Mata Pelajaran Pilihan"
+  && !peminatanRows[0].sourceCodes
+  && indonesiaRows.length === 1
+  && indonesiaRows[0].code === "C-SEJIND"
+  && indonesiaRows[0].groupName === "Mata Pelajaran Wajib"
+  && !faseFPeminatan.some((row) => row.name === "Sejarah Tingkat Lanjut" || row.name === "Sejarah" || row.name === "Sejarah Wajib"),
   JSON.stringify(faseFPeminatan.filter((row) => row.code.includes("SEJ"))));
 const faseFPeminatanNoChoice = curriculumForStudent(
   { program: "Paket C", phase: "F", className: "XII", electiveSubjectCodes: [] },
@@ -796,9 +803,11 @@ const faseFPeminatanNoChoice = curriculumForStudent(
   "2025/2026",
 );
 check("rapor_fase_f_peminatan_tanpa_pilihan",
-  faseFPeminatanNoChoice.filter((row) => row.name === "Sejarah Peminatan").length === 1);
+  faseFPeminatanNoChoice.filter((row) => row.name === "Sejarah Peminatan").length === 1
+  && faseFPeminatanNoChoice.filter((row) => row.name === "Sejarah Indonesia").length === 1);
 check("ledger_label_sejarah_peminatan",
-  eq(ledgerShortLabel({ code: "C-SEJMIN", name: "Sejarah Peminatan" }).replace(/\u00AD/g, ""), "Sejarah Peminatan"));
+  eq(ledgerShortLabel({ code: "C-SEJMIN", name: "Sejarah Peminatan" }).replace(/\u00AD/g, ""), "Sejarah Peminatan")
+  && eq(ledgerShortLabel({ code: "C-SEJIND", name: "Sejarah Indonesia" }).replace(/\u00AD/g, ""), "Sejarah Indonesia"));
 check("nilai_akhir_sejarah_peminatan",
   eq(finalScoreSubjects(tutorAssignments, "Paket C", "X", "2025/2026").map((subject) => subject.name).join("|"), "Ekonomi|Sejarah Peminatan")
   && eq(finalScoreSubjects(tutorAssignments, "Paket C", "XI", "2024/2025").map((subject) => subject.name).join("|"), "Sejarah Peminatan"));

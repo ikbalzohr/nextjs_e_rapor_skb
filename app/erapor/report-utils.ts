@@ -37,14 +37,16 @@ export const PACKAGE_C_CHOICE_CATALOG: ReportSubjectDefinition[] = [
 ];
 
 /**
- * Tahun ajaran lama yang nama Sejarah Paket C-nya "Sejarah Peminatan"
- * (permintaan tutor 2026-12-18): pada 2024/2025 dan 2025/2026 belum ada
- * pembagian Sejarah Wajib (Kelas X) / Sejarah Tingkat Lanjut (XI/XII),
- * jadi kedua mapel Sejarah Paket C (C-SEJMIN dan C-SEJIND) tampil
- * sebagai "Sejarah Peminatan" di semua konteks periode itu. Tahun
- * ajaran 2026/2027 dan sesudahnya tetap Sejarah Wajib / Tingkat Lanjut.
- * Kode mapel dan nama tersimpan di database tidak diganti, sehingga
- * nilai dan ATP tetap menyambung; tidak ada mapel ganda baru.
+ * Tahun ajaran lama dengan dua mapel Sejarah Paket C terpisah
+ * (permintaan tutor 2026-12-18, ditegaskan 2026-12-23): pada
+ * 2024/2025 dan 2025/2026 belum ada pembagian Sejarah Wajib
+ * (Kelas X) / Sejarah Tingkat Lanjut (XI/XII); yang ada Sejarah
+ * Indonesia (C-SEJIND, Kelas XI/XII) dan Sejarah Peminatan
+ * (C-SEJMIN, Kelas X/XI/XII), tampil terpisah di semua konteks
+ * periode itu. Tahun ajaran 2026/2027 dan sesudahnya tetap Sejarah
+ * Wajib / Tingkat Lanjut. Kode mapel dan nama tersimpan di database
+ * tidak diganti, sehingga nilai dan ATP tetap menyambung; tidak ada
+ * mapel ganda baru.
  */
 export const SEJARAH_PEMINATAN_ACADEMIC_YEARS = ["2024/2025", "2025/2026"];
 
@@ -57,15 +59,17 @@ export function isSejarahPeminatanYear(academicYear?: string): boolean {
  * ajaran tertentu. C-SEJMIN adalah satu mapel untuk dua lingkup: di
  * Kelas X (Fase E) namanya "Sejarah Wajib" (seperti baris rapornya), di
  * Kelas XI/XII (Fase F) tetap "Sejarah Tingkat Lanjut" sebagai mapel
- * pilihan. Pada tahun ajaran lama (lihat isSejarahPeminatanYear) kedua
- * mapel Sejarah Paket C tampil "Sejarah Peminatan". Nama mapel di
+ * pilihan. Pada tahun ajaran lama (lihat isSejarahPeminatanYear)
+ * C-SEJIND tampil "Sejarah Indonesia" dan C-SEJMIN tampil "Sejarah
+ * Peminatan". Nama mapel di
  * database tidak diganti; yang berubah hanya tampilan (Input Nilai,
  * Bank TP, Rekap, Nilai Akhir, ledger, rapor/PDF, impor Excel, dsb.).
  * Konteks boleh berupa kelas ("X") atau fase ("E").
  */
 export function subjectDisplayName(code: string, name: string, gradeOrPhase?: string, academicYear?: string): string {
-  if (isSejarahPeminatanYear(academicYear) && (code === "C-SEJMIN" || code === "C-SEJIND")) {
-    return "Sejarah Peminatan";
+  if (isSejarahPeminatanYear(academicYear)) {
+    if (code === "C-SEJIND") return "Sejarah Indonesia";
+    if (code === "C-SEJMIN") return "Sejarah Peminatan";
   }
   if (code === "C-SEJMIN" && (gradeOrPhase === "X" || gradeOrPhase === "E")) {
     return "Sejarah Wajib";
@@ -149,10 +153,10 @@ export function curriculumForStudent(student: Student, offeredElectiveCodes: str
   // menampilkan mapel pilihan yang diselenggarakan sekolah pada periode
   // aktif (baris tanpa nilai), supaya mapel tidak hilang diam-diam dari
   // PDF. Begitu pilihan ditetapkan, daftar pilihan itu yang dipakai.
-  // Pada tahun ajaran lama C-SEJMIN tidak menjadi baris pilihan
-  // tersendiri: ia menyatu dengan C-SEJIND menjadi satu baris "Sejarah
-  // Peminatan" (lihat di bawah) supaya rapor tidak memuat dua baris
-  // bernama sama.
+  // Pada tahun ajaran lama C-SEJMIN dikeluarkan dari daftar pilihan
+  // katalog karena barisnya ditambah eksplisit sebagai "Sejarah
+  // Peminatan" (lihat di bawah), supaya selalu tampil terpisah dari
+  // "Sejarah Indonesia" dan tidak dobel bila peserta memilihnya.
   const electiveRows = (selectedChoices.length
     ? selectedChoices
     : PACKAGE_C_CHOICE_CATALOG.filter((item) =>
@@ -164,16 +168,18 @@ export function curriculumForStudent(student: Student, offeredElectiveCodes: str
     reportSubject("C-BIND", "Bahasa Indonesia"),
     reportSubject("C-MTKW", "Matematika"),
     reportSubject("C-BING", "Bahasa Inggris"),
-    // Tahun ajaran lama (2024/2025, 2025/2026): satu baris "Sejarah
-    // Peminatan" menggabungkan C-SEJIND dan C-SEJMIN seperti baris
-    // gabungan IPA/IPS Fase E — nilai akhir rata-rata komponen yang
-    // sudah punya nilai, jadi nilai yang diinput lewat salah satu
-    // mapel tetap tampil dan tidak ada dua baris bernama sama.
+    // Tahun ajaran lama (2024/2025, 2025/2026): dua baris sejarah
+    // terpisah — "Sejarah Indonesia" (C-SEJIND, wajib) dan "Sejarah
+    // Peminatan" (C-SEJMIN, pilihan, ditambah eksplisit di bawah).
+    // Nilai tetap pada mapelnya masing-masing.
     sejarahPeminatanYear
-      ? reportSubject("C-SEJMIN", "Sejarah Peminatan", "Mata Pelajaran Wajib", ["C-SEJIND", "C-SEJMIN"])
+      ? reportSubject("C-SEJIND", "Sejarah Indonesia")
       : reportSubject("C-SEJIND", "Sejarah"),
     reportSubject("C-PJOK", "Pendidikan Jasmani, Olahraga dan Kesehatan"),
     reportSubject("C-SENI", "Seni dan Budaya"),
+    ...(sejarahPeminatanYear
+      ? [reportSubject("C-SEJMIN", "Sejarah Peminatan", "Mata Pelajaran Pilihan")]
+      : []),
     ...electiveRows,
     ...skills,
     reportSubject("C-MULOK", "Muatan Lokal", "Muatan Lokal"),
@@ -301,6 +307,9 @@ export function ledgerShortLabel(column: { code: string; name: string }): string
   // Mapel yang sama tampil beda nama per fase: Fase E "Sejarah Wajib",
   // Fase F "Sejarah Tingkat Lanjut" sebagai mapel pilihan, dan
   // "Sejarah Peminatan" pada tahun ajaran lama.
+  if (column.code === "C-SEJIND" && column.name === "Sejarah Indonesia") {
+    return "Seja\u00ADrah Indo\u00ADnesia";
+  }
   if (column.code === "C-SEJMIN") {
     if (column.name === "Sejarah Peminatan") return "Seja\u00ADrah Pemi\u00ADnatan";
     return column.name === "Sejarah Wajib" ? "Seja\u00ADrah Wajib" : "Seja\u00ADrah Tk. Lanjut";

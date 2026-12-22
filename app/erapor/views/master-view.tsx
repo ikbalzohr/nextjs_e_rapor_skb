@@ -299,7 +299,7 @@ export default function MasterView({
                   {filteredSubjects.map((item) => (
                     <tr key={item.id}>
                       <td><strong>{item.code}</strong></td>
-                      <td><strong>{item.name}</strong>{item.code === "C-SEJMIN" || item.code === "C-SEJIND" ? <small className="mt-1 block text-[11px] text-app-muted">{isSejarahPeminatanYear(academicYear) ? `Tampil sebagai Sejarah Peminatan pada ${academicYear}` : item.code === "C-SEJMIN" ? "Kelas X tampil sebagai Sejarah Wajib" : null}</small> : null}</td>
+                      <td><strong>{item.name}</strong>{item.code === "C-SEJMIN" || item.code === "C-SEJIND" ? <small className="mt-1 block text-[11px] text-app-muted">{isSejarahPeminatanYear(academicYear) ? `Tampil sebagai ${item.code === "C-SEJIND" ? "Sejarah Indonesia" : "Sejarah Peminatan"} pada ${academicYear}` : item.code === "C-SEJMIN" ? "Kelas X tampil sebagai Sejarah Wajib" : null}</small> : null}</td>
                       <td><ProgramPill program={item.program} /></td>
                       <td><Badge variant="blue">Fase {item.phase}</Badge></td>
                       <td>{item.groupName}</td>
