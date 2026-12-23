@@ -64,7 +64,7 @@ function gradePermissionError(
       if (normalizedScope(subject.program) !== normalizedScope(learner.program)) {
         return Response.json({ error: "Mata pelajaran tidak sesuai program peserta didik." }, { status: 403 });
       }
-      if (!homeroomCanGradeStudent(data.WALI_KELAS ?? [], ptkId, currentPeriodId, learner)) {
+      if (!homeroomCanGradeStudent(data.WALI_KELAS ?? [], ptkId, currentPeriodId, learner, data.ROMBEL ?? [])) {
         return Response.json({ error: "Wali kelas hanya dapat menginput nilai peserta didik rombel binaannya." }, { status: 403 });
       }
     } else {

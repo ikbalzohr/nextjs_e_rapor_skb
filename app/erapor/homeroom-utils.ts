@@ -27,21 +27,40 @@ export function homeroomCanInputGradesInYear(academicYear: string): boolean {
 
 // Wali kelas boleh menginput nilai semua mata pelajaran, tetapi hanya
 // untuk peserta didik yang terdaftar pada rombel binaannya di periode
-// sesi. Peserta tanpa rombel atau rombel wali kelas lain ditolak.
+// sesi. Peserta yang belum ditetapkan rombelnya (mis. peserta salinan
+// periode lama 2024/2025 yang rombel_id-nya kosong, keluhan tutor
+// 2026-12-23) tetap boleh diinput wali kelas yang membina rombel
+// program + kelas yang sama, supaya daftarnya tidak kosong dan nilai
+// lama tetap bisa diisi; peserta rombel wali kelas lain tetap ditolak.
+// Rombel Paket A kelas_kelompok-nya "Paket A" sedangkan peserta
+// kelasnya I-VI, jadi kesamaan dengan nama program ikut diterima.
 export function homeroomCanGradeStudent(
   homeroomRows: Row[],
   homeroomPtkId: string,
   currentPeriodId: string,
   learner: Row,
+  rombelRows: Row[] = [],
 ): boolean {
-  const learnerRombelId = textValue(learner.rombel_id);
-  if (!homeroomPtkId || !learnerRombelId) return false;
+  if (!homeroomPtkId) return false;
   const learnerPeriodId = textValue(learner.periode_id);
   if (learnerPeriodId && learnerPeriodId !== currentPeriodId) return false;
-  return homeroomRows.some((row) =>
-    booleanFlag(row.aktif)
-      && textValue(row.periode_id) === currentPeriodId
-      && textValue(row.ptk_id) === homeroomPtkId
-      && textValue(row.rombel_id) === learnerRombelId,
+  const ownRombelIds = new Set(
+    homeroomRows
+      .filter((row) =>
+        booleanFlag(row.aktif)
+          && textValue(row.periode_id) === currentPeriodId
+          && textValue(row.ptk_id) === homeroomPtkId)
+      .map((row) => textValue(row.rombel_id)),
+  );
+  const learnerRombelId = textValue(learner.rombel_id);
+  if (learnerRombelId) return ownRombelIds.has(learnerRombelId);
+  const learnerProgram = textValue(learner.program);
+  const learnerClass = textValue(learner.kelas_kelompok);
+  if (!learnerProgram || !learnerClass) return false;
+  return rombelRows.some((row) =>
+    ownRombelIds.has(textValue(row.rombel_id))
+      && textValue(row.program) === learnerProgram
+      && (textValue(row.kelas_kelompok) === learnerClass
+        || textValue(row.kelas_kelompok) === learnerProgram),
   );
 }

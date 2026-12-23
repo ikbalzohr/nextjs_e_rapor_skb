@@ -38,6 +38,7 @@ import {
 } from "../app/erapor/module-utils.ts";
 import { excelTemplateHeaders, parseScoreCell, planExcelImport } from "../app/erapor/grade-import-utils.ts";
 import { homeroomCanGradeStudent, homeroomCanInputGradesInYear } from "../app/erapor/homeroom-utils.ts";
+import { normalizePaperSize, paperPageCss } from "../app/erapor/paper-utils.ts";
 import {
   filterScoreMapsToSubjects,
   finalScoreScopes,
@@ -557,9 +558,31 @@ check(
   "peserta rombel wali kelas lain ditolak",
 );
 check(
-  "homeroom_grade_unassigned_rejected",
-  !homeroomCanGradeStudent(waliKelasRows, "PTK-006", "PER-2526-1", { periode_id: "PER-2526-1", rombel_id: "" }),
-  "peserta tanpa rombel ditolak",
+  "homeroom_grade_unassigned_no_scope_rejected",
+  !homeroomCanGradeStudent(waliKelasRows, "PTK-006", "PER-2526-1", { periode_id: "PER-2526-1", rombel_id: "", program: "Paket C", kelas_kelompok: "X" }),
+  "peserta tanpa rombel dan tanpa data rombel ditolak",
+);
+const rombelRows = [
+  { rombel_id: "ROM-005", program: "Paket B", kelas_kelompok: "IX" },
+  { rombel_id: "ROM-006", program: "Paket B", kelas_kelompok: "IX" },
+  { rombel_id: "ROM-007", program: "Paket C", kelas_kelompok: "X" },
+  { rombel_id: "ROM-001", program: "Paket A", kelas_kelompok: "Paket A" },
+];
+check(
+  "homeroom_grade_unassigned_same_class_allowed",
+  homeroomCanGradeStudent(waliKelasRows, "PTK-006", "PER-2526-1", { periode_id: "PER-2526-1", rombel_id: "", program: "Paket B", kelas_kelompok: "IX" }, rombelRows)
+  && !homeroomCanGradeStudent(waliKelasRows, "PTK-006", "PER-2526-1", { periode_id: "PER-2526-1", rombel_id: "", program: "Paket C", kelas_kelompok: "X" }, rombelRows),
+  "peserta belum berombel boleh diinput wali kelas program+kelas yang sama, kelas lain ditolak",
+);
+check(
+  "homeroom_grade_unassigned_paket_a_allowed",
+  homeroomCanGradeStudent(
+    [{ periode_id: "PER-2425-1", ptk_id: "PTK-003", rombel_id: "ROM-001", aktif: true }],
+    "PTK-003", "PER-2425-1",
+    { periode_id: "PER-2425-1", rombel_id: null, program: "Paket A", kelas_kelompok: "VI" },
+    rombelRows,
+  ),
+  "peserta Paket A belum berombel boleh diinput wali kelas Paket A",
 );
 check(
   "homeroom_grade_inactive_assignment_rejected",
@@ -811,6 +834,12 @@ check("ledger_label_sejarah_peminatan",
 check("nilai_akhir_sejarah_peminatan",
   eq(finalScoreSubjects(tutorAssignments, "Paket C", "X", "2025/2026").map((subject) => subject.name).join("|"), "Ekonomi|Sejarah Peminatan")
   && eq(finalScoreSubjects(tutorAssignments, "Paket C", "XI", "2024/2025").map((subject) => subject.name).join("|"), "Sejarah Peminatan"));
+
+// Permintaan tutor 2026-12-23: opsi kertas A4/F4 di semua cetakan.
+check("kertas_bawaan_a4", normalizePaperSize("") === "A4" && normalizePaperSize(null) === "A4" && normalizePaperSize("F4") === "F4" && normalizePaperSize("folio") === "A4");
+check("kertas_css_a4", paperPageCss("A4").includes("size: 210mm 297mm") && paperPageCss("A4").includes("@page ledger { size: 297mm 210mm"));
+check("kertas_css_f4", paperPageCss("F4").includes("size: 215mm 330mm") && paperPageCss("F4").includes("@page ledger { size: 330mm 215mm"));
+check("kertas_css_landscape", paperPageCss("F4", "landscape").startsWith("@page { size: 330mm 215mm; margin: 8mm; }") && paperPageCss("A4", "landscape").startsWith("@page { size: 297mm 210mm; margin: 8mm; }"));
 
 console.log(JSON.stringify({ ok: checks.every((c) => c.ok), checks }, null, 2));
 if (checks.some((c) => !c.ok)) process.exit(2);

@@ -65,27 +65,28 @@ button:disabled {
 .report-book { min-width: 0; display: grid; justify-items: center; gap: 20px; }
 .report-sheet { width: 210mm; min-height: 297mm; justify-self: center; padding: 13mm 14mm 11mm; color: #111; background: #fff; box-shadow: 0 8px 35px rgba(26,47,67,.14); font-family: Arial, Helvetica, sans-serif; }
 .report-sheet:not(.active) { display: none; }
-.report-cover-sheet { position: relative; overflow: hidden; padding: 11mm; color: #fff; background: linear-gradient(145deg, #071c2d 0%, #0d3950 56%, #0c6a58 100%); }
-.report-cover-sheet::before { content: ""; position: absolute; width: 165mm; height: 165mm; right: -92mm; top: 44mm; border: .4mm solid rgba(255,255,255,.13); border-radius: 50%; box-shadow: 0 0 0 14mm rgba(255,255,255,.025), 0 0 0 30mm rgba(255,255,255,.018); }
-.report-cover-sheet::after { content: ""; position: absolute; left: -30mm; bottom: -36mm; width: 93mm; height: 93mm; border-radius: 50%; background: rgba(38,198,142,.12); }
-.report-cover-frame { position: relative; z-index: 1; min-height: 275mm; display: flex; flex-direction: column; padding: 12mm; border: .5mm solid rgba(255,255,255,.35); }
-.report-cover-government { display: grid; grid-template-columns: 17mm 1fr 19mm; align-items: center; gap: 5mm; color: rgba(255,255,255,.86); font-family: "Times New Roman", Times, serif; font-size: 9.5pt; font-weight: 700; line-height: 1.45; text-align: center; letter-spacing: .3pt; }
+/* Cover hemat tinta (permintaan tutor 2026-12-23): latar putih, teks
+   gelap, aksen garis tipis — tanpa blok warna gelap penuh yang boros
+   tinta. Isi dan susunan sama seperti cover sebelumnya. */
+.report-cover-sheet { position: relative; overflow: hidden; padding: 11mm; color: #102d43; background: #fff; }
+.report-cover-frame { position: relative; z-index: 1; min-height: 275mm; display: flex; flex-direction: column; padding: 12mm; border: .55mm solid #0d3950; outline: .25mm solid #0d3950; outline-offset: 1.6mm; }
+.report-cover-government { display: grid; grid-template-columns: 17mm 1fr 19mm; align-items: center; gap: 5mm; color: #102d43; font-family: "Times New Roman", Times, serif; font-size: 9.5pt; font-weight: 700; line-height: 1.45; text-align: center; letter-spacing: .3pt; }
 .report-cover-government img { width: 100%; max-height: 20mm; object-fit: contain; }
 .report-cover-main { margin: 33mm auto 0; text-align: center; }
-.report-cover-main > span { color: #79e3bd; font-size: 10pt; font-weight: 800; letter-spacing: 3.5pt; }
-.report-cover-main h1 { margin: 6mm 0 4mm; font-family: "Times New Roman", Times, serif; font-size: 36pt; line-height: .98; letter-spacing: -.8pt; }
-.report-cover-main p { margin: 0; color: #c8dce5; font-size: 11pt; font-weight: 700; letter-spacing: .6pt; }
-.report-cover-main small { display: block; margin-top: 2.5mm; color: #91cbb8; font-size: 8pt; font-weight: 700; letter-spacing: 1.1pt; }
-.report-cover-main i { width: 24mm; height: .8mm; display: block; margin: 8mm auto 0; background: #42c897; }
-.report-cover-student { width: 128mm; display: flex; flex-direction: column; align-items: center; margin: 25mm auto 0; padding: 8mm 10mm; border: .35mm solid rgba(255,255,255,.24); background: rgba(255,255,255,.08); text-align: center; }
-.report-cover-student small { color: #8fe9c8; font-size: 7.5pt; font-weight: 800; letter-spacing: 1.3pt; }
-.report-cover-student strong { margin-top: 4mm; font-size: 17pt; letter-spacing: .2pt; }
-.report-cover-student span { margin-top: 2.5mm; color: #d4e3e9; font-size: 9.5pt; }
+.report-cover-main > span { color: #0c6a58; font-size: 10pt; font-weight: 800; letter-spacing: 3.5pt; }
+.report-cover-main h1 { margin: 6mm 0 4mm; color: #0d3950; font-family: "Times New Roman", Times, serif; font-size: 36pt; line-height: .98; letter-spacing: -.8pt; }
+.report-cover-main p { margin: 0; color: #243b4d; font-size: 11pt; font-weight: 700; letter-spacing: .6pt; }
+.report-cover-main small { display: block; margin-top: 2.5mm; color: #0c6a58; font-size: 8pt; font-weight: 700; letter-spacing: 1.1pt; }
+.report-cover-main i { width: 24mm; height: .8mm; display: block; margin: 8mm auto 0; background: #0c6a58; }
+.report-cover-student { width: 128mm; display: flex; flex-direction: column; align-items: center; margin: 25mm auto 0; padding: 8mm 10mm; border: .35mm solid #0d3950; background: #fff; text-align: center; }
+.report-cover-student small { color: #0c6a58; font-size: 7.5pt; font-weight: 800; letter-spacing: 1.3pt; }
+.report-cover-student strong { margin-top: 4mm; color: #102d43; font-size: 17pt; letter-spacing: .2pt; }
+.report-cover-student span { margin-top: 2.5mm; color: #40566a; font-size: 9.5pt; }
 .report-cover-school { display: flex; flex-direction: column; align-items: center; margin-top: auto; text-align: center; }
-.report-cover-school strong { font-family: "Times New Roman", Times, serif; font-size: 16pt; }
-.report-cover-school span { margin-top: 1.7mm; color: #a9c3cd; font-size: 8.5pt; }
-.report-cover-school p { max-width: 135mm; margin: 3mm 0 5mm; color: #c8d8df; font-size: 8pt; line-height: 1.45; }
-.report-cover-school b { padding: 2.2mm 5mm; border-radius: 99px; color: #0a493b; background: #7ce0bd; font-size: 8.5pt; letter-spacing: .6pt; }
+.report-cover-school strong { color: #0d3950; font-family: "Times New Roman", Times, serif; font-size: 16pt; }
+.report-cover-school span { margin-top: 1.7mm; color: #40566a; font-size: 8.5pt; }
+.report-cover-school p { max-width: 135mm; margin: 3mm 0 5mm; color: #40566a; font-size: 8pt; line-height: 1.45; }
+.report-cover-school b { padding: 2.2mm 5mm; border: .35mm solid #0c6a58; border-radius: 99px; color: #0a493b; background: #fff; font-size: 8.5pt; letter-spacing: .6pt; }
 .report-simple-header { min-height: 23mm; display: grid; grid-template-columns: 16mm 1fr 18mm; align-items: center; gap: 5mm; padding-bottom: 5mm; border-bottom: .65mm solid #123650; text-align: center; }
 .report-simple-header img { width: 100%; max-height: 18mm; object-fit: contain; }
 .report-simple-header div { display: flex; flex-direction: column; gap: 2mm; }
@@ -220,6 +221,11 @@ button:disabled {
 
 @page { size: A4 portrait; margin: 8mm; }
 @page ledger { size: A4 landscape; margin: 8mm; }
+/* Ukuran kertas F4/folio (215 x 330 mm) dipilih tutor sebelum cetak;
+   atribut data-paper dipasang printWithPaperSize dan aturan @page
+   ukuran terpilih disuntikkan saat cetak. Bawaan tetap A4. */
+html[data-paper="F4"] .report-sheet { width: 215mm; min-height: 330mm; }
+html[data-paper="F4"] .report-cover-frame { min-height: 308mm; }
 @media print {
   .floating-save-dock { display: none !important; }
   @page { size: A4 portrait; margin: 0; }
@@ -228,12 +234,16 @@ button:disabled {
   .report-book, .report-book * { visibility: visible !important; }
   .report-book { position: absolute; inset: 0 auto auto 0; display: block; width: 210mm; }
   .report-sheet, .report-sheet:not(.active) { position: relative; display: block; width: 210mm; min-height: 297mm; margin: 0; box-shadow: none; overflow: hidden; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html[data-paper="F4"] .report-book { width: 215mm; }
+  html[data-paper="F4"] .report-sheet, html[data-paper="F4"] .report-sheet:not(.active) { width: 215mm; min-height: 330mm; }
+  html[data-paper="F4"] .report-cover-frame { min-height: 308mm; }
+  html[data-paper="F4"] .report-page-footer { right: 14mm; left: 14mm; }
   .report-sheet:last-child { break-after: auto; page-break-after: auto; }
   .report-score-screen { display: none !important; }
   .report-score-print { display: inline !important; }
   .report-table tr, .report-bottom-grid, .report-note, .signature-grid, .report-description-box { break-inside: avoid; }
   .ledger-book, .ledger-book * { visibility: visible !important; }
-  .ledger-book { position: absolute; inset: 0 auto auto 0; display: block; width: 100%; }
+  .ledger-book { page: ledger; position: absolute; inset: 0 auto auto 0; display: block; width: 100%; }
   .ledger-sheet { page: ledger; padding: 0; border: none; border-radius: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .ledger-table-wrap { overflow: visible; }
   .ledger-table { min-width: 0; font-size: 8.5pt; }

@@ -7,6 +7,7 @@ import { PageHeader, Stack } from "../../components/ui/surfaces";
 import { formatPrintFinalScore } from "../description";
 import { ledgerAbbreviationLegend, ledgerShortLabel } from "../report-utils";
 import SignatureBlock from "../signature-block";
+import { PaperSizeField, printWithPaperSize, usePaperSize } from "../paper-size";
 import type { FinalScoreScope, FinalScoreSubject } from "../final-score-utils";
 
 export type FinalScoreStudentRow = {
@@ -74,6 +75,7 @@ export default function FinalScoresView({
   const abbreviationLegend = ledgerAbbreviationLegend(
     columns.map((column) => ({ code: column.code, name: column.name })),
   );
+  const [paperSize, setPaperSize] = usePaperSize();
 
   const columnAverages = columns.map((_, columnIndex) => {
     const filled = rows
@@ -108,13 +110,13 @@ export default function FinalScoresView({
           : "Nilai akhir peserta didik untuk mata pelajaran yang Anda ampu pada kelas penugasan Anda. Nilai tampil bulat seperti cetakan rapor; kolom rata-rata memakai satu desimal."}
         className="no-print"
         actions={(
-          <Button variant="primary" onClick={() => window.print()} disabled={!rows.length}>
+          <Button variant="primary" onClick={() => printWithPaperSize(paperSize, "landscape")} disabled={!rows.length}>
             <Printer size={17} /> Cetak / Simpan PDF
           </Button>
         )}
       />
 
-      <Card className="grid gap-4 p-5 md:grid-cols-2 no-print">
+      <Card className="grid gap-4 p-5 md:grid-cols-2 lg:grid-cols-3 no-print">
         <Field label="Kelas penugasan">
           <SelectInput value={selectedScopeKey} onChange={(event) => onScopeChange(event.target.value)}>
             {!scopes.length ? <option value="">Belum ada penugasan pada periode ini</option> : null}
@@ -123,6 +125,7 @@ export default function FinalScoresView({
             ))}
           </SelectInput>
         </Field>
+        <PaperSizeField value={paperSize} onChange={setPaperSize} />
         <div className="flex items-center gap-3 rounded-xl border border-app-border bg-app-surface-muted/40 px-4 py-3">
           <BookOpenText size={18} className="shrink-0 text-app-blue" />
           <p className="text-[12px] leading-5 text-app-muted">

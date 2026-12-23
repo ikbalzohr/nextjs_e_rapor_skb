@@ -25,6 +25,7 @@ import {
 } from "../report-utils";
 import { formatPrintFinalScore } from "../description";
 import type { Program, SchoolSettingsRecord, Student } from "../types";
+import { PaperSizeField, printWithPaperSize, usePaperSize } from "../paper-size";
 
 export type ReportScoreRow = {
   subject: string;
@@ -127,6 +128,7 @@ export default function ReportsView({
   onSaveElectives,
   onPageChange,
 }: Props) {
+  const [paperSize, setPaperSize] = usePaperSize();
   return (
     <Stack className="report-view">
       <PageHeader
@@ -144,7 +146,7 @@ export default function ReportsView({
                 </small>
               ) : null}
             </span>
-            <Button variant="primary" onClick={() => window.print()} disabled={!reportStudents.length}><Printer size={17} /> Cetak / Simpan PDF</Button>
+            <Button variant="primary" onClick={() => printWithPaperSize(paperSize)} disabled={!reportStudents.length}><Printer size={17} /> Cetak / Simpan PDF</Button>
           </>
         )}
       />
@@ -176,13 +178,14 @@ export default function ReportsView({
         </Notice>
       ) : null}
 
-      <Card className="grid gap-4 p-5 md:grid-cols-2 xl:grid-cols-[1.2fr_.85fr_auto] no-print">
+      <Card className="grid gap-4 p-5 md:grid-cols-2 xl:grid-cols-[1.2fr_.85fr_.7fr_auto] no-print">
         <Field label={`Warga belajar ${reportProgram}`}>
           <SelectInput value={selectedStudent.id} onChange={(event) => onStudentChange(Number(event.target.value))}>
             {!reportStudents.length ? <option value={0}>Belum ada warga belajar {reportProgram}</option> : null}
             {reportStudents.map((student) => <option key={student.id} value={student.id}>{student.name} - Kelas {student.className} - Fase {student.phase}</option>)}
           </SelectInput>
         </Field>
+        <PaperSizeField value={paperSize} onChange={setPaperSize} />
         <Field label="Semester - mengikuti periode aktif">
           <SelectInput value={semester} disabled icon={<LockKeyhole size={14} />}><option value={1}>Ganjil {academicYear}</option><option value={2}>Genap {academicYear}</option></SelectInput>
         </Field>
@@ -296,7 +299,7 @@ export default function ReportsView({
               </button>
             ))}
           </div>
-          <div className="mt-3 rounded-xl border border-app-border bg-app-surface-muted/50 p-3"><Printer size={17} className="text-app-blue" /><p className="mt-2 text-[11px] leading-4 text-app-muted">Semua halaman akan ikut dicetak. Gunakan A4, skala 100%, dan aktifkan grafik latar.</p></div>
+          <div className="mt-3 rounded-xl border border-app-border bg-app-surface-muted/50 p-3"><Printer size={17} className="text-app-blue" /><p className="mt-2 text-[11px] leading-4 text-app-muted">Semua halaman akan ikut dicetak. Pilih ukuran kertas A4 atau F4 di atas, gunakan skala 100%, dan samakan ukuran kertas pada dialog cetak printer.</p></div>
         </aside>
 
         <div className="report-book">

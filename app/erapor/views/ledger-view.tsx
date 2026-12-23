@@ -7,6 +7,7 @@ import { Notice, PageHeader, Stack } from "../../components/ui/surfaces";
 import { formatPrintFinalScore } from "../description";
 import { ledgerAbbreviationLegend, ledgerShortLabel } from "../report-utils";
 import SignatureBlock from "../signature-block";
+import { PaperSizeField, printWithPaperSize, usePaperSize } from "../paper-size";
 
 export type LedgerGroupOption = {
   rombelId: string;
@@ -85,6 +86,7 @@ export default function LedgerView({
     ? `${fixedWidths.subjects / columns.length}%`
     : undefined;
   const abbreviationLegend = ledgerAbbreviationLegend(columns);
+  const [paperSize, setPaperSize] = usePaperSize();
 
   const classAverages = columns.map((_, columnIndex) => {
     const filled = rows
@@ -102,13 +104,13 @@ export default function LedgerView({
         description="Nilai akhir seluruh peserta didik rombel dalam satu tabel, sama dengan nilai pada rapor. Nilai tampil bulat seperti cetakan PDF; kolom Rata-rata memakai satu desimal."
         className="no-print"
         actions={(
-          <Button variant="primary" onClick={() => window.print()} disabled={!rows.length}>
+          <Button variant="primary" onClick={() => printWithPaperSize(paperSize, "landscape")} disabled={!rows.length}>
             <Printer size={17} /> Cetak / Simpan PDF
           </Button>
         )}
       />
 
-      <Card className="grid gap-4 p-5 md:grid-cols-2 no-print">
+      <Card className="grid gap-4 p-5 md:grid-cols-2 lg:grid-cols-3 no-print">
         <Field label="Rombel">
           <SelectInput value={selectedRombelId} onChange={(event) => onRombelChange(event.target.value)}>
             {!groups.length ? <option value="">Belum ada rombel pada periode ini</option> : null}
@@ -117,6 +119,7 @@ export default function LedgerView({
             ))}
           </SelectInput>
         </Field>
+        <PaperSizeField value={paperSize} onChange={setPaperSize} />
         <div className="flex items-center gap-3 rounded-xl border border-app-border bg-app-surface-muted/40 px-4 py-3">
           <BookOpenText size={18} className="shrink-0 text-app-blue" />
           <p className="text-[12px] leading-5 text-app-muted">

@@ -355,9 +355,15 @@ export default function EraporClient({ currentUser, selectedPeriod, availablePer
       (student.className === effectiveGrade ||
         (effectiveProgram === "Paket A" && student.className === "Paket A" && student.phase === effectivePhase)) &&
       (!activeSubjectReligion || (student.religion || "Islam") === activeSubjectReligion) &&
-      // Wali kelas hanya menginput nilai peserta rombel binaannya;
-      // peserta belum berombel tidak tampil di Input Nilai wali kelas.
-      (currentUser.role !== "homeroom" || (student.rombelId ? ownRombelIds.has(student.rombelId) : false)),
+      // Wali kelas hanya menginput nilai peserta rombel binaannya.
+      // Peserta belum berombel tetapi program + kelasnya sama dengan
+      // rombel binaan tetap tampil (peserta periode lama 2024/2025
+      // rombelnya kosong); server memeriksa batas yang sama.
+      (currentUser.role !== "homeroom" || (student.rombelId
+        ? ownRombelIds.has(student.rombelId)
+        : classGroups.some((group) =>
+            group.program === student.program
+              && (group.className === student.className || group.className === group.program)))),
   );
   const scoresForModule = (student: Student) =>
     activeObjectives.map((objective, index) =>
